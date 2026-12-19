@@ -1,3 +1,4 @@
+import {actionText} from '../input.js'
 import {enemyLook} from './enemies.js'
 import {litPose} from '../ring/ink.js'
 import {uniform,accessories} from './kit.js'
@@ -305,7 +306,7 @@ function hud(g,s,t,titles){
     c.globalAlpha=Math.min(1,s.banner/15)
     beam(c,-268,-43,547,97,red);beam(c,-276,-51,547,97,ink)
     text(c,line,0,-16,44,475,gold)
-    text(c,chapter.objective,0,23,21,499,white)
+    text(c,actionText(chapter.objective),0,23,21,499,white)
     c.restore()
   }
   if(s.leader?.hp){

@@ -1,4 +1,5 @@
 import {test} from 'node:test'
+import {actionLabel,actionText} from '../public/arcade/input.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {catalog} from '../public/arcade/catalog.js'
@@ -51,4 +52,11 @@ for(const id of ['empire','tour'])test(id+' accepts one tap per prompt from its 
     assert.deepEqual(JSON.stringify(copy.state.board),JSON.stringify(s.board))
     assert.deepEqual(copy.state.options,s.options)
   }
+})
+
+test('arcade prompts follow the active control scheme without changing articles',()=>{
+  assert.equal(actionText('A merch box. Hold A for a combo. B pins a fallen rival. Tap C when grabbed.'),'A merch box. Hold Space for a combo. V pins a fallen rival. Tap B when grabbed.')
+  assert.equal(actionLabel('B','keyboard',[null,null,null,null,'KeyQ','KeyR','KeyT']),'R')
+  assert.equal(actionLabel('C','touch'),'C')
+  assert.equal(actionLabel('C','pad'),'Left')
 })

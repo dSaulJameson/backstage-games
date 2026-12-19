@@ -1,3 +1,4 @@
+import {actionLabel,actionText} from '../input.js'
 // Shared arcade renderer. The art is supplied by the host's live roster.
 // A call's lookup is scoped to its own match, even with interleaved rooms.
 import { TEAMS, T, COLS, TILE, PRESENTS } from './config.js';
@@ -221,9 +222,25 @@ function view(g,id) {
     }
     return true;
   }
-  return {...g,w:1280,h:720,teams:TEAMS,box:(...a)=>box(c,...a),text:(...a)=>text(c,...a),
+  // Three-letter keycaps fit the rhythm lanes and the fishing reel.
+  let icons;
+  const compact={Space:'Spc',Enter:'Ent',Backspace:'Bk',PageDown:'Pg↓',PageUp:'Pg↑',Insert:'Ins',Delete:'Del',Bottom:'Bot',Right:'R',Left:'L'};
+  const short=k=>compact[k]||k.replace('Num ','N').replace(' Shift','⇧').slice(0,3);
+  return {...g,w:1280,h:720,teams:TEAMS,box:(...a)=>box(c,...a),
+    text(str,...args){
+      const prompt=typeof str==='string'&&/\b(?:mash|hold|press) [ABC]\b/i.test(str);
+      text(c,prompt?actionText(str):str,...args);
+    },
     character:body,badge:(...a)=>badge(g,...a),snowPerson,puff,ring,callout,effects,background,image:()=>null,
-    renderer:{handleEvents(events) {
+    renderer:{
+      get controls(){
+        const a=actionLabel('A'),b=actionLabel('B'),c=actionLabel('C');
+        if(!icons||icons.a!==a||icons.b!==b||icons.c!==c){
+          icons={a,b,c,rows:Array(4).fill({throw:short(a),build:short(b),special:short(c)})};
+        }
+        return icons.rows;
+      },
+      handleEvents(events) {
       for(const e of events)if(Number.isFinite(e.x)) {
         const col=TEAMS[e.player],x=Math.max(142,Math.min(1138,e.x)),y=Math.max(163,e.y-52);
         if(/hit|throw|freeze|break|special|splat|build|out|pickup|bounce/i.test(e.type))

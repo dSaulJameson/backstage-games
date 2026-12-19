@@ -1,3 +1,4 @@
+import {actionLabel,actionText} from '../input.js'
 import {art} from '../../art.js'
 import {chapters,perks,BREAK} from './campaign.js'
 import {enemyLook} from './enemies.js'
@@ -197,7 +198,7 @@ export function interval(g,s,stops,still){
   text(c,'STAGE CLEAR',621,142,92,608,white,0,'left')
   c.restore()
   text(c,'NEXT   /   '+stops[s.stop+1][1].toUpperCase(),577,226,33,608,cyan,0,'left')
-  text(c,next.objective,562,271,26,642,white,0,'left')
+  text(c,actionText(next.objective),562,271,26,642,white,0,'left')
   line(c,[552,315,1218,315],'#645573',2)
   text(c,'CHOOSE YOUR BONUS',543,362,35,530,gold,0,'left')
   text(c,Math.ceil(s.breakTime/60)+'s',1195,361,32,94,white)
@@ -206,7 +207,8 @@ export function interval(g,s,stops,still){
     const picked=s.players.filter(p=>p.perk===i)
     beam(c,x,y-31,1236-x,69,picked.length?color:'#30283f')
     const tone=picked.length?ink:white
-    text(c,key,x+42,y+4,39,57,tone)
+    const button=actionLabel(key)
+    text(c,button,x+42,y+4,button.length>2?23:39,73,tone)
     text(c,label,x+87,y+4,29,181,tone,0,'left')
     text(c,note,x+281,y+5,23,187,tone,0,'left')
     for(const [j,p] of picked.entries()){

@@ -5,7 +5,7 @@ import {catalog} from './catalog.js'
 import {Session,supports} from './session.js'
 import {graphics,draw,still,preload,preloadPoses,previewCast,previewFighters,audioToggle,music,playEvents} from './presentation.js'
 import {backdrops} from './minis/graphics.js'
-import {controls} from './input.js'
+import {controls,directionLabel,actionLabel,actionText} from './input.js'
 import {keyboard,keyLabel} from '../keyboard.js'
 import {pending} from './home.js'
 import {features,label} from './covers.js'
@@ -179,20 +179,17 @@ function library(){
   }
 }
 function howTo(item){
-  return item.howTo.map(line=>matchMedia('(pointer:coarse)').matches?line:
-    line.replace(/\b[ABC]\b(?= (?:to |for |when |beside |grabs |pins |releases |while |on |at |reverses |repeatedly |super |fast!|= )|[).!,:])/g,
-      key=>keyLabel(keyboard.arcade[4+'ABC'.indexOf(key)])))
+  return item.howTo.map(actionText)
 }
 function guide(item){
   if(['tour','empire'].includes(item.id)&&matchMedia('(pointer:coarse)').matches)
     return [element('span','Tap a choice or let Auto-pick take this turn.')]
-  const [left,right,up,down,a,b,c]=keyboard.arcade.map(keyLabel)
+  const [left,right,up,down]=keyboard.arcade.map(keyLabel)
   const move=[left,right,up,down].join(' ')
-  const keys={move:move==='← → ↑ ↓'?'Arrows':move,a,b,c}
+  const directions=directionLabel(move==='← → ↑ ↓'?'Arrows':move)
   return Object.entries(item.controls).map(([key,value])=>{
     const label=element('span')
-    const pad={move:'D-pad',a:'A',b:'B',c:'C'}
-    const hint=matchMedia('(pointer:coarse)').matches?pad[key]:keys[key]
+    const hint=key==='move'?directions:actionLabel(key.toUpperCase())
     label.append(element('kbd',hint),' '+value)
     return label
   })
@@ -220,6 +217,7 @@ function updateGuide(){
   if(run)showGameKeys()
 }
 window.addEventListener('keymapchange',updateGuide)
+window.addEventListener('arcadeinputchange',updateGuide)
 let previewVersion=0,lastShot
 function previewGame(item){
   const version=++previewVersion

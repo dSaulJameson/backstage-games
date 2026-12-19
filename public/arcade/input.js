@@ -1,4 +1,27 @@
-import {keyboard} from '../keyboard.js'
+import {keyboard,keyLabel} from '../keyboard.js'
+
+// Only the local display knows the player's device and saved bindings.
+// Keep action IDs in the simulation and resolve them at paint time.
+let device = globalThis.matchMedia?.('(pointer:coarse)').matches ? 'touch' : 'keyboard'
+export function directionLabel(keys){
+  return device==='pad'?'Stick':device==='touch'?'D-pad':keys
+}
+export function actionLabel(action,mode=device,bindings=keyboard.arcade){
+  const index='ABC'.indexOf(action)
+  if(index<0||action.length!==1)throw new Error('Unknown arcade action '+action)
+  if(mode==='touch')return action
+  if(mode==='pad')return ['Bottom','Right','Left'][index]
+  return keyLabel(bindings[4+index])
+}
+export function actionText(line){
+  return line.replace(/\b[ABC]\b(?= (?:to |for |when |beside |grabs |pins |releases |while |on |at |reverses |repeatedly |super |fast!|= |in the |·)|[).!,:]|$)/g,
+    action=>actionLabel(action))
+}
+function using(mode){
+  if(device===mode)return
+  device=mode
+  window.dispatchEvent(new Event('arcadeinputchange'))
+}
 // Arcade actions A/B/C map to the bottom/right/left buttons on standard pads.
 export function controls(active,send){
   const held=new Map()
@@ -16,6 +39,7 @@ export function controls(active,send){
     const index=keyboard.arcade.indexOf(e.code)
     if(index<0||!active())return
     if(kind==='keydown'&&(e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')))return
+    if(kind==='keydown')using('keyboard')
     e.preventDefault()
     if(kind==='keydown')held.set(e.code,1<<(index%7))
     else held.delete(e.code)
@@ -32,6 +56,7 @@ export function controls(active,send){
     b.onpointerdown=e=>{
       if(!active())return
       e.preventDefault()
+      using('touch')
       b.setPointerCapture(e.pointerId)
       held.set(e.pointerId,+b.dataset.mask)
       publish()
@@ -58,8 +83,10 @@ export function controls(active,send){
       const p=Array.from(navigator.getGamepads()).find(Boolean)
       const hit=i=>p?.buttons[i]?.pressed
       const x=p?.axes[0]||0,y=p?.axes[1]||0
+      const previous=pad
       pad=+(x<-.4||!!hit(14))|((x>.4||hit(15))?2:0)|((y<-.4||hit(12))?4:0)|
         ((y>.4||hit(13))?8:0)|(hit(0)?16:0)|(hit(1)?32:0)|(hit(2)?64:0)
+      if(pad&&pad!==previous)using('pad')
       publish()
     }
     requestAnimationFrame(poll)

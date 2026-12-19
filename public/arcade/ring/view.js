@@ -1,3 +1,4 @@
+import {actionLabel} from '../input.js'
 import {ink,white,red,colors,gold,project,shape,oval,star,rect,glow,unit,text,pi,grad} from './art.js'
 import {backdrop,front} from './venue.js'
 import {wrestle} from './wrestler.js'
@@ -117,12 +118,13 @@ function badge(c,p){
   const cover=p.action==='down'&&p.elapsed>.17
   if(p.action==='thrown'||p.action==='toss'||p.action==='pin'||p.action==='pinned')return
   const top=Math.max(134,y-(cover?107:269*(1+p.z*.00055)))
-  const w=cover?55:held?61:24
+  const label=cover?actionLabel('B')+'  PIN P'+(p.index+1):held?(p.counter>0?'GRABBED':actionLabel('C')+'  REVERSE'):'P'+(p.index+1)
+  const w=cover||held?Math.min(94,Math.max(55,label.length*5)):24
   // Leave room for the reversal prompt while both fighters share a grapple.
   const shift=held?-p.face*31:p.action==='clutch'?-p.face*18:0
   c.save();c.translate(x+shift,top)
   shape(c,[-w,-16,w,-16,w-4,12,8,12,0,19,-8,12,-w-3,12],held?gold:colors[p.index],ink,3)
-  text(c,cover?'B   PIN P'+(p.index+1):held?(p.counter>0?'GRABBED':'C   REVERSE'):'P'+(p.index+1),0,-1,19,w*2-8,ink)
+  text(c,label,0,-1,19,w*2-8,ink)
   if(p.cool>0&&!held&&!cover){
     rect(c,-22,-23,44,6,ink)
     rect(c,-21,-22,42*(1-p.cool/4.4),4,gold)
@@ -136,7 +138,7 @@ function count(c,p,s){
   shape(c,[x-160,117,x+168,117,x+156,213,x-172,213],ink,colors[p.index],3)
   text(c,'P'+(p.index+1)+' PIN',x-95,144,23,93,colors[p.index])
   for(let i=0;i<3;i++)star(c,x-128+i*33,180,14,i<p.count?gold:'#534a66')
-  text(c,timed?'ON BEAT!   +2':beat>=.77?'P'+(q.index+1)+'   A NOW!':'P'+(q.index+1)+'   TAP  A  TO ESCAPE',x+53,148,20,180,timed||beat>=.77?gold:white)
+  text(c,timed?'ON BEAT!   +2':beat>=.77?'P'+(q.index+1)+'   '+actionLabel('A')+' NOW!':'P'+(q.index+1)+'   TAP '+actionLabel('A')+' TO ESCAPE',x+53,148,20,180,timed||beat>=.77?gold:white)
   rect(c,x-35,172,177,13,'#3c384b')
   rect(c,x-35,172,177*q.taps/q.needed,13,colors[q.index])
   for(let j=1;j<q.needed;j++)rect(c,x-35+j*177/q.needed,172,1,13,ink)

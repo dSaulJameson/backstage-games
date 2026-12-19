@@ -1,3 +1,4 @@
+import {actionLabel} from '../input.js'
 import {here,lanes,laps,colors} from './courses.js'
 import {costume} from '../../costumes.js'
 const ink='#100e22',gold='#ffcf32',white='#fff9dc'
@@ -488,7 +489,7 @@ function hud({ctx:g,bust,head},s,p){
   if(!bust?.(g,p.character,69,213,97))head(g,p.character,69,150,65)
   g.restore()
   label(g,'P'+(p.index+1),128,136,20,accent,'left')
-  label(g,p.item?'B   USE ITEM':p.shield?'PROTECTED':'ITEM',165,136,17,'#c4c2dc','left')
+  label(g,p.item?actionLabel('B')+'   USE ITEM':p.shield?'PROTECTED':'ITEM',165,136,17,'#c4c2dc','left')
   label(g,p.item?p.item.toUpperCase():p.shield?'VIP SHIELD':'GET TICKETS',125,165,25,p.item?gold:p.shield?cyan:white,'left')
   if(p.shield)rect(g,cyan,23,184,p.shield/380*257,3)
   const perfect=p.drift>=46,charged=p.drift>=22
