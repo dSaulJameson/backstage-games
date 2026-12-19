@@ -471,7 +471,7 @@ function drawRunner(g, s, p) {
   const { ctx } = g, team = g.teams[p.team];
   const lift = p.hop > 0 ? Math.sin((1 - p.hop / HOP_TIME) * Math.PI) * 46 : 0;
   const blink = p.invuln > 0 && Math.floor(s.t * 14) % 2 === 0;
-  const pose = p.hurt > 0 ? 'hit' : p.hop > 0 ? 'cheer' : p.moving ? (Math.floor(s.t * 10) % 2 ? 'walk1' : 'walk2') : 'idle';
+  const pose = p.hurt > 0 ? 'hit' : p.hop > 0 ? 'jump' : p.moving ? (Math.floor(s.t * 10) % 2 ? 'walk1' : 'walk2') : 'idle';
   ctx.globalAlpha = blink ? 0.35 : 1;
   g.character(p.x, p.y, p.character, p.team, { scale: 0.92, pose, flip: p.dir < 0, bob: lift + (p.moving && !p.hop ? Math.abs(Math.sin(s.t * 20)) * 3 : 0) });
   ctx.globalAlpha = 1;
@@ -495,10 +495,11 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = x0 + i * (w + gap), y = 660, team = teams[p.team], out = p.hearts <= 0;
     g.box(x, y, w, 50, 14, out ? '#1b1f2bb0' : '#141824f0', team.color, 2.5);
-    g.text(character(p.character).name, x + 14, y + 16, { align: 'left', size: 18, color: out ? '#8a93a3' : team.light });
+    g.badge(p.character, team, x + 3, y + 3, 44);
+    g.text(character(p.character).name, x + 57, y + 16, { maxWidth: w - 146, align: 'left', size: 18, color: out ? '#8a93a3' : team.light });
     if (out) g.text('ZAPPED', x + w - 14, y + 25, { align: 'right', size: 20, color: '#ff8a96' });
     else {
-      for (let k = 0; k < HEARTS; k++) g.text('♥', x + 20 + k * 22, y + 36, { size: 20, color: k < p.hearts ? '#ff5d73' : '#3a4152' });
+      for (let k = 0; k < HEARTS; k++) g.text('♥', x + 65 + k * 22, y + 36, { size: 20, color: k < p.hearts ? '#ff5d73' : '#3a4152' });
       const ready = p.hopCd === 0;
       g.box(x + w - 86, y + 14, 72, 22, 11, ready ? '#2f8f5f' : '#2b3140', ready ? '#9af3b7' : '#59606e', 1.5);
       g.text(ready ? 'HOP ✓' : 'HOP…', x + w - 50, y + 25, { size: 13, color: ready ? '#ffffff' : '#8a93a3' });

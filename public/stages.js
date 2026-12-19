@@ -96,19 +96,20 @@ function spectator(c,x,y,dir,t,color,phone){
   }
   c.restore()
 }
-export function stageImage(id){
+export function stageImage(id,preview=false){
   const site=locations[id]||locations.cellar
-  if(!art.has(site)){
+  const key=preview?id:site
+  if(!art.has(key)){
     const img=new Image()
-    img.src='/stages/'+(locations[id]?id:'cellar')+'.webp'
-    art.set(site,img)
+    img.src=(preview?'/previews/stage-':'/stages/')+(locations[id]?id:'cellar')+'.webp'
+    art.set(key,img)
   }
-  return art.get(site)
+  return art.get(key)
 }
-export function drawStage(c,id,seconds){
+export function drawStage(c,id,seconds,preview=false){
   const site=locations[id]||locations.cellar
   const t=reducedMotion.matches ? 1 : seconds
-  const img=stageImage(id)
+  const img=stageImage(id,preview)
   c.save()
   if(img.complete && img.naturalWidth){
     if(id==='store'){

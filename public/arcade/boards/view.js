@@ -54,6 +54,17 @@ export function draw(g,s) {
     disc(x,y,r+4,black);disc(x,y,r+2,seat[p.id]);disc(x,y,r,blue)
     g.head(c,p.char,x,y-2,r*2.03)
   }
+  function portrait(p,x,y,w,h,active){
+    // The same portrait is used on the player's turn, score strip and picker.
+    c.save()
+    c.beginPath();c.rect(x,y,w,h);c.clip()
+    const tint=seat[p.id], back=c.createLinearGradient(x,y+h,x+w,y)
+    back.addColorStop(0,black);back.addColorStop(.45,tint+(active?'bb':'61'));back.addColorStop(1,black)
+    plate(x,y,w,h,back)
+    for(let n=0;n<4;n++)line(x+n*11,y+h,x+h*.56+n*11,y,2,tint+'66')
+    if(!g.bust?.(c,p.char,x+w*.5,y+h*1.22,h*1.19))face(p,x+w/2,y+h*.5,h*.37)
+    c.restore()
+  }
   function die(x,y,n,h=42){
     const r=h*.5
     rect(x-r+2,y-r+3,h,h,black)
@@ -159,8 +170,10 @@ export function draw(g,s) {
     const phase=Math.max(0,trail.length-1-Math.max(0,s.delay-14)/5)
     const a=points[trail[Math.floor(phase)]],z=points[trail[Math.ceil(phase)]],fract=phase%1
     const together=b.players.filter(o=>o.pos===p.pos)
-    const shift=(together.indexOf(p)-(together.length-1)/2)*27
-    const x=Math.min(850,Math.max(23,a[0]+(z[0]-a[0])*fract+shift))
+    // Keep stacked players distinct at the outermost stops too.
+    const half=(together.length-1)*18
+    const shift=together.indexOf(p)*36-half
+    const x=Math.min(850-half,Math.max(23+half,a[0]+(z[0]-a[0])*fract))+shift
     const y=a[1]+(z[1]-a[1])*fract-13-9*Math.sin(Math.PI*fract)
     if (turn===p.id)disc(x,y,25+2*Math.cos(6*t),gold)
     face(p,x,y,18)
@@ -171,7 +184,7 @@ export function draw(g,s) {
   for(const p of b.players){
     const x=10+p.id*w, hot=turn===p.id
     plate(x,10,w-5,74,hot?seat[p.id]:blue)
-    face(p,x+48,46,28)
+    portrait(p,x+3,10,83,74,hot)
     text('P'+(p.id+1)+'  '+p.name.toUpperCase(),x+90,34,25,hot?black:white,w-115,'left')
     text((s.tour?p.stars+(p.stars===1?' STAR':' STARS')+'   /   $'+p.cookies:'$'+p.cookies+'   /   $'+worth(b,p.id)+' NET'),x+90,63,19,hot?black:seat[p.id],w-115,'left')
   }
@@ -182,10 +195,7 @@ export function draw(g,s) {
   rect(880,94,389,616,'#17152b')
   rect(880,94,389,5,tint)
   if(player){
-    c.save();c.beginPath();c.rect(880,99,389,151);c.clip()
-    poly(tint+'33',889,250,991,100,1082,100,978,250)
-    g.body(c,player.char,957,326,222,1,'idle',0,t)
-    c.restore()
+    portrait(player,882,99,154,151,true)
     text('PLAYER '+(turn+1)+(player.isBot?'  /  CPU':''),1044,131,17,tint,198,'left')
     text(player.name.toUpperCase(),1044,171,31,white,201,'left')
     s.dice.forEach((n,i)=>die(1067+i*47,219,n,36))

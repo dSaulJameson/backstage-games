@@ -265,7 +265,7 @@ export default {
       oval(ctx, px, FEET_Y, 34, 8, '#2d4f7a35');
       const pose = p.phase === 'show' ? 'cheer' : p.phase === 'lost' || p.phase === 'scared' ? 'hit' : p.phase === 'cast' && p.pt < 0.35 ? 'throw' : 'idle';
       g.character(px, FEET_Y, p.character, p.team, {
-        scale, pose, bob: p.phase === 'reel' ? Math.abs(Math.sin(p.pt * 18)) * 3 : p.phase === 'show' ? Math.abs(Math.sin(p.pt * 10)) * 6 : 0,
+        scale, pose, progress: p.pt / 0.35, bob: p.phase === 'reel' ? Math.abs(Math.sin(p.pt * 18)) * 3 : p.phase === 'show' ? Math.abs(Math.sin(p.pt * 10)) * 6 : 0,
       });
       drawRodAndLine(g, s, p, px, hx, scale);
       // Bucket of catches.
@@ -280,10 +280,11 @@ export default {
       // Name plate and total.
       const plateW = Math.min(260, 1200 / n - 20);
       g.box(cx - plateW / 2, 574, plateW, 64, 16, team.dark + 'ee', team.light, 2);
-      g.text(ch.name, cx - plateW / 2 + 14, 594, { align: 'left', size: 20, color: '#ffffff' });
+      g.badge(p.character, team, cx - plateW / 2 + 4, 578, 56);
+      g.text(ch.name, cx - plateW / 2 + 70, 594, { maxWidth: plateW - 164, align: 'left', size: 20, color: '#ffffff' });
       g.text(`${p.total.toFixed(1)} lb`, cx + plateW / 2 - 14, 594, { align: 'right', size: 24, color: '#ffe9a6' });
       const bestText = p.best ? `Best: ${CATCHES[p.best.kind].name.replace('THE LEGENDARY ', '')} ${p.best.weight.toFixed(1)}` : 'No bites yet…';
-      g.text(bestText, cx - plateW / 2 + 14, 620, { align: 'left', size: 14, color: '#e8f2ff', weight: 'normal' });
+      g.text(bestText, cx - plateW / 2 + 70, 620, { maxWidth: plateW - 83, align: 'left', size: 14, color: '#e8f2ff', weight: 'normal' });
     });
     g.effects(dt);
   },

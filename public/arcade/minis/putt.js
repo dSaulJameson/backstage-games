@@ -690,7 +690,7 @@ function drawGolfer(g, s, p) {
   const pose = p.cheerT > 0 || (p.ball.sunk && Math.sin(s.t * 4 + p.index) > 0.6) ? 'cheer' : p.swingT > 0 ? 'throw' :
     p.walking ? (Math.floor(s.t * 9) % 2 ? 'walk1' : 'walk2') : p.charging ? 'throw' : 'idle';
   oval(ctx, p.cx, p.cy + 2, 20, 6, '#00000030');
-  g.character(p.cx, p.cy, p.character, p.team, { scale: 0.68, pose, flip: p.flip, bob: p.walking ? Math.abs(Math.sin(s.t * 18)) * 3 : 0 });
+  g.character(p.cx, p.cy, p.character, p.team, { scale: 0.68, pose, progress: p.swingT ? 1 - p.swingT / 0.32 : 0.13, flip: p.flip, bob: p.walking ? Math.abs(Math.sin(s.t * 18)) * 3 : 0 });
   const name = character(p.character).name;
   const w = Math.max(56, name.length * 9 + 18), top = p.cy - 82;
   g.box(p.cx - w / 2, top - 11, w, 22, 10, team.dark + 'e0', team.light, 1.5);
@@ -713,10 +713,11 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = 135 + i * (w + gap), y = 662, team = teams[p.team];
     g.box(x, y, w, 48, 13, '#10241bf0', team.color, 2.5);
-    g.box(x + 6, y + 6, 10, 36, 5, team.color);
-    g.text(character(p.character).name, x + 24, y + 16, { align: 'left', size: 18, color: team.light });
+
+    g.badge(p.character, team, x + 3, y + 3, 42);
+    g.text(character(p.character).name, x + 57, y + 16, { maxWidth: w - 146, align: 'left', size: 18, color: team.light });
     const now = p.ball.sunk ? `In with ${p.strokes}` : `Strokes ${p.strokes}`;
-    g.text(now, x + 24, y + 36, { align: 'left', size: 14, color: p.ball.sunk ? '#9af3b7' : '#e7f3ec', weight: 'normal' });
+    g.text(now, x + 57, y + 36, { align: 'left', size: 14, color: p.ball.sunk ? '#9af3b7' : '#e7f3ec', weight: 'normal' });
     g.text(String(p.total), x + w - 14, y + 24, { align: 'right', size: 28, color: '#ffe095' });
     g.text('total', x + w - 52, y + 31, { align: 'right', size: 12, color: '#b9cfc3', weight: 'normal' });
   });

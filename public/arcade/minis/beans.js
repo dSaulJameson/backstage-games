@@ -397,7 +397,7 @@ function drawPlayer(g, s, p, i) {
     if (p.chew > 0) { pose = 'throw'; bob = 3; }
     if (s.phase === 'aim' && p.lock === null) bob = Math.sin(s.t * 30) * 1.5;
   } else if (p.state === 'air') {
-    pose = p.fizzled ? 'hit' : 'cheer';
+    pose = p.fizzled ? 'hit' : 'jump';
     tilt = clamp(Math.atan2(-p.vh, p.vx) * 0.55, -0.7, 0.7);
     squash = -0.6;
   } else if (p.state === 'slide') {
@@ -408,7 +408,7 @@ function drawPlayer(g, s, p, i) {
     pose = p.fizzled ? 'hit' : best || s.t - p.landT > 0.6 ? 'cheer' : 'idle';
     bob = pose === 'cheer' ? Math.abs(Math.sin(s.t * 8 + i)) * 4 : 0;
   }
-  g.character(x, y, p.character, p.team, { scale: sc, pose, tilt, squash, bob });
+  g.character(x, y, p.character, p.team, { scale: sc, pose, progress: 1 - p.chew / 0.12, tilt, squash, bob });
   // Lane label at the left, and a tag over the flyer.
   const name = ch.name;
   g.box(8, base - 30, 112, 26, 10, team.dark, team.light, 1.5);

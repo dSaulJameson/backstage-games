@@ -3,6 +3,7 @@ import {grapplePose} from './grapple.js'
 import {fitShirt,strikeTrack} from './wardrobe.js'
 import {features} from './sculpt-features.js'
 import {anatomy} from './anatomy.js'
+import {fist as fistSculpt} from './hand.js'
 import * as THREE from './vendor/three.module.min.js'
 
 // Body coordinates are in arena units. The two opponents are built facing +X,
@@ -110,7 +111,19 @@ function sculpt(parent,material,build) {
       return [p.x,p.y,p.z]
     })
   }
-  build(shape,oval,cord,rings)
+  // A welded Blender sculpt. `point` places and paints each baked vertex.
+  // Mirrored copies reverse their winding so the surface keeps facing out.
+  function solid(model,mirror,point){
+    const start=pos.length/3,p=model.positions,t=model.triangles
+    for(let i=0;i<p.length;i+=3){
+      const [x,y,z,c,shade=1]=point(p[i]*1e-4,p[i+1]*1e-4,p[i+2]*1e-4,i/3)
+      pos.push(x,y,z)
+      color.set(c).multiplyScalar(shade)
+      colors.push(color.r,color.g,color.b)
+    }
+    for(let i=0;i<t.length;i+=3)idx.push(start+t[i],start+t[i+(mirror?2:1)],start+t[i+(mirror?1:2)])
+  }
+  build(shape,oval,cord,rings,solid)
   const geo=new THREE.BufferGeometry()
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3))
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
@@ -293,6 +306,28 @@ function jersey(parent,kit) {
     c.font='italic 900 74px Impact,Arial Black,sans-serif'
     c.textAlign='center';c.fillStyle='#fff5cf';c.fillText('GOMEZ',0,134,246)
   }else screenPrint(c,kit)
+  // Drape shading: creases from each armpit, gathers above the hem and the
+  // shadow under the neckband. Baked into the print, so they cost nothing.
+  c.lineCap='round'
+  const crease=(x0,y0,cx,cy,x1,y1,width)=>{
+    for(const [dy,ink,wide] of [[0,'#00001a2e',width],[width*.7,'#fff8e81c',width*.55]]){
+      c.strokeStyle=ink;c.lineWidth=wide
+      c.beginPath();c.moveTo(x0,y0+dy);c.quadraticCurveTo(cx,cy+dy,x1,y1+dy);c.stroke()
+    }
+  }
+  for(const s of [-1,1]){
+    crease(s*222,-150,s*170,-118,s*118,-128,9)
+    crease(s*226,-112,s*176,-70,s*132,-64,11)
+    crease(s*230,-70,s*196,-14,s*158,6,8)
+    if(!luis&&!kit.fitted){
+      crease(s*84,150,s*72,205,s*82,252,10)
+      crease(s*176,120,s*158,190,s*170,252,12)
+      crease(s*-8+20,176,s*6+14,214,s*-4+18,252,7)
+    }
+  }
+  const shade=c.createLinearGradient(0,-256,0,-204)
+  shade.addColorStop(0,'#00001466');shade.addColorStop(1,'#00001400')
+  c.fillStyle=shade;c.fillRect(-256,-256,512,52)
   // Screen print and knitted fabric share a fine diagonal grain. Mipmapping
   // averages it away at gameplay distance and reveals it during the intro.
   c.save()
@@ -421,6 +456,18 @@ function buildTorso(parent,mat,kit){
       [1.034,w*.76,w*.6,skin,.051,.065],[1.087,w*.37,w*.36,skin,.05,.069],
       [1.117,.002,.002,skin,.039,.061]],16,relief('neck',1,1,.8,1.1))
     shape(jay?ink:luis?gold:shirt,[[.89,w*1.58,w*1.22],[.926,w*1.18,w*.95],[.935,w*.95,w*.86]])
+    if(detail!=='varsity'&&top!=='hood'&&detail!=='hood'){
+      // Ribbed neckband seated on the collar cone, dipping at the throat, with
+      // a stitched inner edge where the cloth meets the neck.
+      const coat=top==='jacket'||top==='leather'||top==='vest'
+      const rib=new THREE.Color(jay?0x3b3a4d:luis?amber:shirt).multiplyScalar(jay||luis?1:.7)
+      const band=(drop,lift,out)=>Array.from({length:25},(_,i)=>{
+        const a=tau*i/24,y=.937+lift-drop*(.5+.5*cos(a)),t=clamp((.935-y)/.045)
+        return [(.95+.63*t+out)*w*sin(a)+.006,y,(.86+.36*t+out)*w*cos(a)+.005]
+      })
+      cord(rib,coat?.019:.013,band(coat?.04:.03,0,.03),7)
+      cord(luis?ink:new THREE.Color(rib).multiplyScalar(.6),.006,band(.026,.012,-.035),5)
+    }
     if(!jay){
       // Sloped shoulder yoke between the neck, sleeve cap and chest.
       for(const side of [-1,1]){
@@ -587,25 +634,27 @@ function buildArm(parent,mat,kit,side){
   const {jay,skin,shadow,tank,sleeve,long,size,accent,detail,top}=kit
   const nail=new THREE.Color(skin).lerp(new THREE.Color(0xffdfce),.23)
   const brawn=relief('upper',side,armRelief(kit)),grip=relief('lower',side,armRelief(kit),0,1,1)
+  // Turned hems: a stitch line, a rolled lip and a shadowed opening.
+  const hem=new THREE.Color(sleeve).multiplyScalar(.66)
   const upper=sculpt(parent,mat,(shape,oval,cord)=>{
     const biceps=[[.416,.132],[.527,.14],[.58,.139],[.71,.122],[.76,.115],[.803,.108]]
     if(!jay&&!tank){
       if(!long)shape(skin,biceps,16,brawn)
       shape(sleeve,[[-.30,.019],[-.25,.098],[-.16,.14],[.02,.169],[.25,.166],[.42,.155],[.474,.156],
-        ...(long?[[.58,.147],[.62,.157],[.721,.133],[.8,.121]]:[[.52,.159,.159,sleeve],[.534,.127,.127,sleeve]])],16,brawn)
+        ...(long?[[.58,.147],[.62,.157],[.66,.142],[.69,.151],[.721,.133],[.762,.137],[.8,.121]]:[[.498,.157],[.511,.166,.166,hem],[.528,.167],[.54,.164],[.543,.137,.137,ink]])],16,brawn)
       if(detail==='sport'||top==='track'||detail==='varsity'||detail==='stripe'){
         for(let i=0;i<2;i++)shape(i?accent:white,[[.311+i*.079,.164],[.351+i*.079,.164]],16,brawn)
       }
     }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.083],[-.14,.134],[.03,.157],[.19,.156],[.315,.142],...biceps],16,brawn)
     if(jay){
-      shape(black,[[-.30,.014],[-.24,.093],[-.16,.141],[.02,.164],[.26,.169],[.41,.158],[.49,.163],[.53,.164,.164,ink],[.54,.13,.13,ink]],16,brawn)
+      shape(black,[[-.30,.014],[-.24,.093],[-.16,.141],[.02,.164],[.26,.169],[.41,.158],[.49,.163],[.508,.171,.171,0x3b3a4d],[.526,.172,.172,ink],[.54,.168,.168,ink],[.543,.137,.137,ink]],16,brawn)
       for(let j=0;j<3;j++)cord(j===0?white:0xae2439,.016,[[-.094,.215+.075*j,side*.136],[0,.258+.075*j,side*.172],[.085,.184+.075*j,side*.138]])
       shape(ink,[[.625,.139],[.69,.128]],16,brawn)
     }
   })
   const lower=sculpt(parent,mat,(shape,oval,cord)=>{
     if(long){
-      shape(sleeve,[[.17,.113],[.26,.132],[.331,.138],[.35,.132],[.502,.12],[.585,.128],[.624,.114],[.796,.095],[.873,.099],[.89,.088],[1.071,.083],[1.084,.079],[1.088,.042]],16,grip)
+      shape(sleeve,[[.17,.113],[.21,.13],[.236,.122],[.28,.134],[.331,.138],[.35,.132],[.502,.12],[.585,.128],[.624,.114],[.796,.095],[.873,.099],[.89,.088],[1.02,.084],[1.034,.084,.084,hem],[1.048,.09],[1.08,.089],[1.088,.062,.062,ink]],16,grip)
       if(detail==='varsity'){
         const trim=0x075239
         shape(trim,[[.79,.103],[.83,.106],[.859,.104,.104,white],[.888,.102,.102,trim],
@@ -623,58 +672,19 @@ function buildArm(parent,mat,kit,side){
   // +X is the inside of either grip. The index and the thumb are on the
   // same side, toward the fighter in guard and underneath a straight punch.
   const scale=jay?1:.72+size*.32
-  const fist=sculpt(parent,mat,(shape,oval,cord,rings)=>{
+  const fist=sculpt(parent,mat,(shape,oval,cord,rings,solid)=>{
     const glove=jay?black:skin
     const wrist=size/scale
-    const profile=[[-.11/scale,.048*wrist,.048*wrist,0],[-.082/scale,.068*wrist,.068*wrist,0],
-      [-.05/scale,.07*wrist,.073*wrist,0],[-.029,.066,.078,-.003],
-      [.013,.062,.09,-.012],[.048,.059,.092,-.016],[.076,.052,.088,-.018],
-      [.094,.04,.082,-.017],[.101,.027,.075,-.019],[.105,0,0,-.018]]
-    const rounded=v=>Math.sign(v)*Math.pow(Math.abs(v),.68)
-    rings(32,profile.length,glove,(j,a)=>{
-      const [y,w,d,center]=profile[j]
-      // Match the circular forearm at the wrist before broadening the palm.
-      const contour=v=>v+(rounded(v)-v)*ease(y,-.048,.016)
-      const z=contour(cos(a))*d
-      const weight=ease(y,-.03,.09),ridge=cos((z-.023)*PI/.023)
-      const length=weight*(.002*ridge-.026*ease(side*z,.004,.095))
-      return [center+contour(sin(a))*(w+.002*weight*ridge),y+length,z,glove,1+.038*weight*ridge]
+    // The fused fist from tools/blender/hand.py. Its wrist takes the forearm's
+    // girth inside the cuff, so the join stays flush at every build.
+    const paint=jay?[black,ink,skin,black,skin]:[skin,skin,skin,skin,skin]
+    solid(fistSculpt,side<0,(x,y,z,i)=>{
+      const cuff=ease(-y,.03,.085),girth=1+(wrist-1)*cuff
+      return [x*girth,y*(1+(1/scale-1)*cuff),side*z*girth,paint[fistSculpt.regions[i]],fistSculpt.shade[i]*.01]
     })
-    // Sweep each finger from the back of the hand over the knuckle, then
-    // curl it inward. The little finger sits lower and wraps more tightly.
-    const finger=[[-.045,.026,.015],[-.044,.064,.028],[-.039,.085,.031],
-      [-.025,.097,.029],[.004,.097,.026],[.035,.093,.026],[.051,.086,.027],
-      [.06,.072,.026],[.061,.05,.024],[.055,.029,.023],[.039,.02,.02],[.016,.023,.013]]
-    for(let k=0;k<4;k++){
-      const z=(k*.045-.0675)*side,lift=[-.004,0,-.01,-.022][k],size=1-k*.034
-      rings(12,finger.length,skin,(j,a)=>{
-        const [x,y,r]=finger[j]
-        const [x0,y0]=finger[Math.max(0,j-1)],[x1,y1]=finger[Math.min(j+1,finger.length-1)]
-        const t=rounded(sin(a))*size*r/Math.hypot(x1-x0,y1-y0)
-        return [x*size+t*(y1-y0),y+lift-t*(x1-x0),z+rounded(cos(a))*.025*size,
-          jay&&j<5?ink:skin,1-.24*Math.pow(cos(a),6)-.18*ease(j,8,11)]
-      })
-      if(jay)oval(steel,-.073,.065+lift,z,.008,.011,.011,8,5)
-    }
-    // The thumb rises from the heel of the palm, wraps around the index
-    // finger and rests across the curled middle finger below its knuckle.
-    const thumb=[[.014,-.046,-.026,.016],[.026,-.033,-.046,.031],[.046,-.014,-.067,.04],
-      [.064,.004,-.071,.035],[.082,.02,-.06,.031],[.093,.032,-.039,.029],
-      [.094,.04,-.015,.027],[.093,.043,.005,.026],[.092,.044,.017,.021],
-      [.09,.044,.025,.012],[.089,.044,.028,0]]
-    let normal=V(1,0,0),tangent
-    rings(14,thumb.length,glove,(j,a,i)=>{
-      if(i===0){
-        const prev=thumb[Math.max(0,j-1)],next=thumb[Math.min(thumb.length-1,j+1)]
-        const dir=V(next[0]-prev[0],next[1]-prev[1],side*(next[2]-prev[2])).normalize()
-        tangent=dir.clone().cross(normal).normalize()
-        normal=tangent.clone().cross(dir)
-      }
-      const [x,y,z,r]=thumb[j]
-      const p=V(x,y,side*z).addScaledVector(normal,r*cos(a)).addScaledVector(tangent,r*sin(a))
-      return [p.x,p.y,p.z,jay&&j<4?black:skin]
-    })
-    oval(nail,.117,.043,-side*.003,.0038,.015,.017,12,7)
+    if(jay)for(let k=0;k<4;k++)oval(steel,-.062,.092+[-.004,0,-.01,-.022][k],side*[-.0675,-.0225,.0225,.0635][k],.008,.011,.011,8,5)
+    const [tx,ty,tz]=fistSculpt.thumbnail
+    oval(nail,tx+.0185,ty+.001,side*(tz-.004),.0036,.0125,.015,12,7)
     if(jay)shape(ink,[[-.105,.075],[-.079,.085],[-.069,.085],[-.047,.072]])
   })
   if(!jay) {

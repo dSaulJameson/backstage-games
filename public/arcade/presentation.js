@@ -10,7 +10,30 @@ import {catalog} from './catalog.js'
 const faces=new Map()
 const loading=new Map()
 const sheets=new Map()
+const cards=new Map()
+function loadCard(f){
+  if(!f.card || cards.has(f.id))return cards.get(f.id)?.decoded
+  const im=new Image()
+  im.src=f.card
+  const decoded=im.decode().catch(()=>{cards.delete(f.id)})
+  cards.set(f.id,{im,decoded})
+  return decoded
+}
+function bust(ctx,id,x,y,h,dir=1){
+  const im=cards.get(id)?.im
+  if(!im?.naturalWidth)return false
+  const w=h*im.naturalWidth/im.naturalHeight
+  ctx.save()
+  ctx.translate(x,y);ctx.scale(dir<0?-1:1,1)
+  ctx.drawImage(im,-w/2,-h,w,h)
+  ctx.restore()
+  return true
+}
 export function preloadPoses(roster){
+  // Hold at most three four-player casts between game changes.
+  if(roster.length<=4 && sheets.size+roster.length>12){
+    for(const id of sheets.keys())if(!roster.some(f=>f.id===id))sheets.delete(id)
+  }
   return Promise.all(roster.map(f=>{
     if(!sheets.has(f.id)){
       const image=new Image()
@@ -24,45 +47,76 @@ function ensureFace(f){
   if(!loading.has(f.id))loading.set(f.id,loadPortrait(f).then(image=>faces.set(f.id,{image,f})))
   return loading.get(f.id)
 }
-export async function preload(roster,stages=['cellar','stand','creek','store','mothership']){
-  const decoded=await Promise.allSettled([...roster.map(ensureFace),...stages.map(id=>stageImage(id).decode())])
+export async function preload(roster,stages=['cellar','stand','creek','store','mothership'],preview=false){
+  const decoded=await Promise.allSettled([...roster.map(ensureFace),...roster.map(loadCard),...stages.map(id=>stageImage(id,preview).decode())])
   await Promise.all([document.fonts.load('20px Anton'),document.fonts.load('700 20px Barlow')])
   return decoded.every(row=>row.status==='fulfilled')
 }
 function head(ctx,id,x,y,h,dir=1){
   const sprite=faces.get(id)
-  if(!sprite)return
+  if(!sprite)return false
   const {image}=sprite
   const w=h*image.width/image.height
   ctx.save()
   ctx.translate(x,y);ctx.scale(dir<0?-1:1,1)
   ctx.drawImage(image,-w/2,-h/2,w,h)
   ctx.restore()
+  return true
 }
 function body(ctx,id,x,y,h,dir=1,action='idle',progress=0,time=0){
   const sheet=sheets.get(id)
   if(sheet?.complete&&sheet.naturalWidth){
-    const animation=action==='run'||action==='walk'?4+Math.floor(time*11)%4:
-      ({attack:2,win:3,hit:8,jump:9,kick:10,block:11})[action]??Math.floor(time*2)%2
-    const d=sheet.width/4
+    const d=sheet.naturalWidth/4
+    const extended=sheet.naturalHeight>=6*d
+    const u=Math.min(1,Math.max(0,progress))
+    let animation
+    switch(action){
+      case 'walk':case 'run':animation=4+Math.floor(time*11)%4;break
+      case 'attack':case 'punch':case 'throw':
+        animation=!extended?2:u<.16?12:u<.26?13:u<.53?2:u<.79?14:0;break
+      case 'kick':animation=!extended?10:u<.25?15:u<.5?10:u<.62?16:u<.82?17:0;break
+      case 'special':animation=!extended?2:u<.2?18:u<.36?19:u<.59?20:u<.82?21:0;break
+      case 'ko':animation=!extended?8:u<.34?22:23;break
+      case 'block':animation=11;break
+      case 'hit':animation=8;break
+      case 'jump':animation=9;break
+      case 'win':animation=3;break
+      default:animation=Math.floor(time*2)%2
+    }
     ctx.save()
     ctx.translate(x,y);ctx.scale((dir<0?-1:1)*h/2.55,h/2.55)
-    // The pose exporter frames 3.93 world units around (.185, 1.52).
-    ctx.drawImage(sheet,animation%4*d,Math.floor(animation/4)*d,d,d,-1.78,-3.485,3.93,3.93)
+    // The last two rows of extended sheets include the full roundhouse and fall.
+    const extent=animation>=16?4.65:3.93
+    ctx.drawImage(sheet,animation%4*d+1,Math.floor(animation/4)*d+1,d-2,d-2,.185-extent/2,-1.52-extent/2,extent,extent)
     ctx.restore()
-    return
+    return true
   }
   const sprite=faces.get(id)
-  if(!sprite)return
+  if(!sprite)return false
   ctx.save();ctx.translate(x,y);ctx.scale(h/205*(dir<0?-1:1),h/205)
   drawFighterPreview(ctx,sprite.f,action,progress,time)
   ctx.restore()
+  return true
 }
 export function graphics(canvas,roster){
   const ctx=canvas.getContext('2d')
   ctx.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   ctx.lineJoin=ctx.lineCap='round'
-  return {ctx,roster,head,body,time:0,paintFighter,paintEffect,fighterLook,powerUp,speedLines,drawStage}
+  // A claw prize or a cameo can be any comic, including a non-player.
+  const byId=new Map(roster.map(f=>[f.id,f]))
+  function requestFace(id){
+    if(!loading.has(id)&&byId.has(id))ensureFace(byId.get(id)).catch(()=>{})
+  }
+  function cameo(c,id,...args){
+    requestFace(id)
+    return head(c,id,...args)
+  }
+  function performer(c,id,...args){
+    requestFace(id)
+    if(!sheets.has(id)&&byId.has(id))preloadPoses([byId.get(id)])
+    return body(c,id,...args)
+  }
+  return {ctx,roster,head:cameo,body:performer,bust,time:0,paintFighter,paintEffect,fighterLook,powerUp,speedLines,drawStage}
 }
 export function draw(g,run,dt){
   g.ctx.save()
@@ -75,19 +129,30 @@ export function draw(g,run,dt){
 export function previewFighters(game,roster,index){
   return Array.from({length:game.maxPlayers},(_,i)=>roster[(index*7+i*5)%roster.length])
 }
-export function still(game,roster,index,course){
+export function previewCast(game,roster,index,cast=previewFighters(game,roster,index)){
+  if(game.id==='hotdogs')return [...new Set([...cast,roster[0]])]
+  if(game.id!=='claw')return cast
+  const seats=cast.map(f=>({character:f.id,skill:.62,isBot:true}))
+  const run=new Session(catalog,roster,{id:game.id,seed:index+112,seats})
+  const ids=new Set(run.state.prizes.map(p=>p.face))
+  ids.add(roster.find(f=>!cast.includes(f))?.id)
+  return roster.filter(f=>ids.has(f.id)||cast.includes(f))
+}
+export function still(game,roster,index,course,cast=previewFighters(game,roster,index),preview=false){
   const canvas=document.createElement('canvas')
   const featured=!game.mini||game.id==='snowball'
   canvas.width=featured?1024:480
   canvas.height=canvas.width*9/16
-  const seats=previewFighters(game,roster,index).map(f=>({
+  const seats=cast.map(f=>({
     character:f.id,skill:.62,isBot:true
   }))
   const run=new Session(catalog,roster,{id:game.id,seed:index+112,seats,course})
   run.intro=0
   const input=seats.map(()=>CPU)
   for(let i=0;i<(featured?92:41)&&!run.done;i++)run.advance(input)
-  draw(graphics(canvas,roster),run,0)
+  const g=graphics(canvas,roster)
+  g.preview=preview
+  draw(g,run,0)
   return canvas
 }
 let ac,effects,motor,enabled=false

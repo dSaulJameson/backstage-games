@@ -19,7 +19,7 @@ function road(g,s,t){
     c.save();c.translate(x,0)
     c.beginPath();c.rect(-.5,0,1281,720);c.clip()
     // Give the crowd its own plane above the three playable depth lanes.
-    c.scale(1,.88);g.drawStage(c,stops[j][0],t)
+    c.scale(1,.88);g.drawStage(c,stops[j][0],t,g.preview)
     c.restore()
   }
   rect(c,0,444,1280,276,grad(c,444,276,'#25193552','#382743ec','#110e23'))
@@ -62,9 +62,21 @@ function actor(g,p,t){
   c.save()
   if(p.inv&&p.hp&&p.inv%7<2)c.globalAlpha=.65
   c.translate(p.x,floor)
-  c.scale(size,size);c.translate(0,-600)
-  g.paintFighter(c,{x:0,y:600-p.z*.001,vx:p.dir,dir:p.dir,action:p.action,progress,
-    stunnedBy:p.stunnedBy},f,t)
+  c.scale(size,size)
+  const action=p.z&&(p.action==='idle'||p.action==='run')?'jump':p.action
+  if(!hero||!g.body(c,p.comic.id,0,0,199,p.dir,action,progress,t)){
+    c.translate(0,-600)
+    g.paintFighter(c,{x:0,y:600-p.z*.001,vx:p.dir,dir:p.dir,action:p.action,progress,
+      stunnedBy:p.stunnedBy},f,t)
+  }else if((action==='attack'||action==='kick')&&progress>.23&&progress<.55){
+    const kick=action==='kick',u=(progress-.23)/.32
+    c.scale(p.dir,1)
+    c.globalAlpha*=Math.sin(u*Math.PI)
+    c.beginPath()
+    c.arc(kick?40:61,kick?-77:-96,kick?102:71,-1.33,-.97+u*1.3)
+    c.strokeStyle=color;c.lineWidth=7;c.stroke()
+    c.strokeStyle=white;c.lineWidth=3;c.stroke()
+  }
   c.restore()
   if(!p.hp){
     if(hero){
@@ -116,7 +128,7 @@ function hud(g,s,t,titles){
     const x=14+w*p.index,color=colors[p.index]
     beam(c,x,12,w-5,82,'#0e091cf2')
     beam(c,x+7,17,69,72,color)
-    g.head(c,p.comic.id,x+41,53,67)
+    if(!g.bust?.(c,p.comic.id,x+41,89,71))g.head(c,p.comic.id,x+41,53,67)
     text(c,'P'+(p.index+1)+'   '+p.comic.name.toUpperCase(),x+82,34,24,w-99,white,0,'left')
     rect(c,x+82,51,w-104,14,'#563143')
     rect(c,x+82,51,(w-104)*p.hp/p.max,14,color)

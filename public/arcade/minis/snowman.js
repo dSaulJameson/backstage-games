@@ -392,7 +392,7 @@ function drawBall(g, s, p) {
 function drawPusher(g, s, p, x, y) {
   const pose = p.dash > 0 ? 'throw' : p.moving ? (Math.floor(s.t * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
   oval(g.ctx, x, y + 2, 18, 6, '#3a4f6a40');
-  g.character(x, y, p.character, p.team, { scale: 0.78, pose, flip: Math.cos(p.face) < 0, bob: p.moving ? Math.abs(Math.sin(s.t * 18)) * 3 : 0 });
+  g.character(x, y, p.character, p.team, { scale: 0.78, pose, progress: 1 - p.dash / DASH_TIME, flip: Math.cos(p.face) < 0, bob: p.moving ? Math.abs(Math.sin(s.t * 18)) * 3 : 0 });
 }
 
 function drawTag(g, p) {
@@ -437,12 +437,13 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = x0 + i * (w + gap), y = 660, team = teams[p.team];
     g.box(x, y, w, 50, 14, '#173348f0', team.color, 2.5);
-    g.text(character(p.character).name, x + 14, y + 16, { align: 'left', size: 18, color: team.light });
+    g.badge(p.character, team, x + 3, y + 3, 44);
+    g.text(character(p.character).name, x + 57, y + 16, { maxWidth: w - 146, align: 'left', size: 18, color: team.light });
     // Finished balls so far, then the one being rolled.
-    let bx = x + 20;
+    let bx = x + 57;
     const sizes = s.phase === 'roll' || s.phase === 'intro' ? [...p.balls, p.r] : p.balls;
     sizes.forEach((r, k) => {
-      const rr = 5 + r / MAX_R * 10;
+      const rr = 4 + r / MAX_R * 8;
       circle(g.ctx, bx + rr, y + 36, rr, k === p.balls.length ? '#ffffff' : '#dce9f5');
       g.ctx.strokeStyle = team.color;
       g.ctx.lineWidth = 1.5;

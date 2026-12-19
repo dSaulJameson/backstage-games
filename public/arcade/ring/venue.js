@@ -70,7 +70,7 @@ export function backdrop(c,t){
     shape(c,[x,673,x+16,673,x-38,727,x-54,727],i<13?'#9f1534':'#174d7f')
   }
   rect(c,411,667,458,53,ink)
-  text(c,'THE LAST LAUGH',640,696,30,345,gold)
+  text(c,'BACKSTAGE GAMES',640,696,30,345,gold)
   for(const x of [446,486,794,834])star(c,x,695,12,white)
   shape(c,[185,301,1095,301,1220,656,60,656],grad(c,301,354,'#416188','#91afd0','#6487ab'),ink,6)
   shape(c,[205,313,1075,313,1195,644,85,644],null,'#e4f4ff95',3)
@@ -84,8 +84,8 @@ export function backdrop(c,t){
   oval(c,0,0,216,216,'#3c6082','#859fc2',3)
   for(let i=-2;i<=2;i++)star(c,i*52,-109+Math.abs(i)*9,19,'#9cb9cc')
   c.transform(1,0,-.12,1,0,0)
-  text(c,'COMEDY',0,-27,95,355,'#f6efdb')
-  text(c,'COMBAT',0,62,91,360,'#f9bb42')
+  text(c,'THE LAST',0,-27,95,355,'#f6efdb')
+  text(c,'LAUGH',0,62,91,360,'#f9bb42')
   c.restore()
   for (let i=0;i<3;i++){
     const pts=[60,654-126+i*42,185,301-126+i*42,1095,301-126+i*42,1220,654-126+i*42]

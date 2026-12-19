@@ -1,6 +1,6 @@
 import {catalog} from './catalog.js'
 import {Session,supports} from './session.js'
-import {graphics,draw,still,preload,preloadPoses,previewFighters,audioToggle,music,playEvents} from './presentation.js'
+import {graphics,draw,still,preload,preloadPoses,previewCast,previewFighters,audioToggle,music,playEvents} from './presentation.js'
 import {backdrops} from './minis/graphics.js'
 import {controls} from './input.js'
 import {keyboard,keyLabel} from '../keyboard.js'
@@ -10,7 +10,9 @@ const $=id=>document.getElementById(id)
 const roster=await (await fetch('/roster.json')).json()
 const byId=new Map(roster.map(f=>[f.id,f]))
 const gfx=graphics($('field'),roster)
-let pick=byId.get(localStorage.getItem('comicPick'))||roster[0]
+let saved
+try{saved=localStorage.getItem('comicPick')}catch{}
+let pick=byId.get(saved)||roster[0]
 let socket,room,game,run,editing,notification,busy=false
 const send=packet=>{if(socket?.readyState===1)socket.send(JSON.stringify(packet))}
 const clearInput=controls(()=>!!run&&!run.done,value=>send({type:'input',value}))
@@ -25,6 +27,55 @@ function photo(f){
   im.src=f.card;im.alt=''
   return im
 }
+// A chosen comic stays pinned. Otherwise feature the whole roster in pairs.
+const pair=$('pair'), playLink=pair.closest('a')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+let pairIndex=0, pairVersion=0, rotator, visible=false
+let paused=motion.matches||!!navigator.connection?.saveData
+const featured=['josie-marcellino','luis-j-gomez','big-jay-oakerson','joe-rogan']
+const lineup=[...featured.map(id=>byId.get(id)).filter(Boolean),...roster.filter(f=>!featured.includes(f.id))]
+function schedule(){
+  clearTimeout(rotator)
+  $('pairPlay').textContent=paused?'▶':'Ⅱ'
+  $('pairPlay').setAttribute('aria-label',(paused?'Play':'Pause')+' matchups')
+  if(visible&&!paused&&!document.hidden&&!$('picker').open)
+    rotator=setTimeout(()=>rotate(2),10000)
+}
+async function displayPair(first,second,link){
+  const version=++pairVersion
+  const entries=[first,second].map(f=>{
+    const tile=element('figure')
+    tile.append(photo(f),element('figcaption',f.name))
+    return tile
+  })
+  try{await Promise.all(entries.map(tile=>tile.firstChild.decode()))}
+  catch{return}
+  if(version!==pairVersion)return
+  pair.replaceChildren(entries[0],element('i','VS'),entries[1])
+  playLink.href=link
+}
+function rotate(step){
+  pairIndex=(pairIndex+step+lineup.length)%lineup.length
+  const a=lineup[pairIndex],b=lineup[(pairIndex+1)%lineup.length]
+  displayPair(a,b,'/combat?fighter='+a.id+'&opponent='+b.id)
+  schedule()
+}
+function setHeadliner(f){
+  paused=true
+  pairIndex=lineup.indexOf(f)
+  $('pickCast').replaceChildren(photo(f),element('span',f.shortName||f.name))
+  $('pickCast').setAttribute('aria-label','Change comic, '+f.name)
+  const second=byId.get(f.id==='luis-j-gomez'?'josie-marcellino':'luis-j-gomez')||lineup[(pairIndex+1)%lineup.length]
+  displayPair(f,second,'/combat?fighter='+f.id+'&opponent='+second.id)
+  schedule()
+}
+$('pairControls').hidden=false
+$('pairPlay').onclick=()=>{paused=!paused;schedule()}
+$('pairPrev').onclick=()=>rotate(-2)
+$('pairNext').onclick=()=>rotate(2)
+$('picker').addEventListener('close',schedule)
+document.addEventListener('visibilitychange',schedule)
+new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;schedule()}).observe(pair)
 function notify(text){
   clearTimeout(notification)
   $('notice').textContent=text;$('notice').hidden=false
@@ -41,20 +92,34 @@ function choose(seat=null){
   $('search').value=''
   showRoster()
   $('picker').showModal()
-  $('search').focus()
+  $('faces').scrollTop=0
+  schedule()
+  if(!matchMedia('(pointer:coarse)').matches)$('search').focus()
 }
 function showRoster(){
-  const q=$('search').value.trim().toLowerCase()
-  const matches=roster.filter(f=>f.name.toLowerCase().includes(q))
+  const normalize=text=>text.toLowerCase().replace(/[^a-z0-9]/g,'')
+  const q=normalize($('search').value)
+  const matches=roster.filter(f=>normalize(f.name+' '+f.move.name).includes(q))
+  $('matches').textContent=matches.length+' / '+roster.length
+  const current=byId.get(room?.seats[editing]?.character)||pick
+  function describe(f){
+    $('pickDetail').replaceChildren(photo(f),element('strong',f.move.name),element('span',f.move.description))
+  }
+  if(matches.length)describe(matches.includes(current)?current:matches[0])
+  else $('pickDetail').replaceChildren()
   $('faces').replaceChildren(...matches.map(f=>{
     const btn=element('button',f.name)
     btn.prepend(photo(f))
+    btn.setAttribute('aria-pressed',String(f.id===current.id))
+    btn.onfocus=btn.onpointerenter=()=>describe(f)
     btn.firstChild.loading='lazy'
     btn.onclick=()=>{
       if(editing===null||editing===room?.me){
         pick=f
-        localStorage.setItem('comicPick',f.id)
+        try{localStorage.setItem('comicPick',f.id)}catch{}
+        setHeadliner(f)
         showMyCard()
+        if(!room&&!$('setup').hidden)previewGame(game)
       }
       if(room)send({type:'pick',seat:editing,character:f.id})
       $('picker').close()
@@ -74,23 +139,19 @@ $('close').onclick=()=>$('picker').close()
 // Canvas stills are drawn on demand once portraits are ready. The library
 // itself shows home.js's pregenerated thumbnails, so nothing waits on them.
 const covers=new Map(),indexOf=new Map([...catalog.keys()].map((id,i)=>[id,i]))
-function ready(item,index=indexOf.get(item.id)){
+function ready(item,index=indexOf.get(item.id),seats){
   const stage=item.id==='hecklers'?'cellar':backdrops[item.id]
-  return preload(previewFighters(item,roster,index),stage?[stage]:[])
+  const cast=previewCast(item,roster,index,seats)
+  return Promise.all([preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
+}
+function poses(id,cast){
+  if(!['kart','wrestling','claw'].includes(id))return preloadPoses(cast)
 }
 function cover(item){
-  if(!covers.has(item.id))covers.set(item.id,still(item,roster,indexOf.get(item.id)))
+  if(!covers.has(item.id))covers.set(item.id,still(item,roster,indexOf.get(item.id),undefined,undefined,true))
   return covers.get(item.id)
 }
 function library(){
-  if(!$('features').childElementCount){
-    const link=element('a')
-    link.href='/combat';link.className='poster duel'
-    const image=new Image()
-    image.src='/previews/combat2.webp';image.alt=''
-    link.append(image,element('b','Comedy Combat'),element('small','1–4 PLAYERS'))
-    $('features').append(link)
-  }
   for(const button of document.querySelectorAll('.poster[data-game]'))if(!catalog.has(button.dataset.game))button.remove()
   for(const item of catalog.values()){
     let button=document.querySelector('.poster[data-game="'+item.id+'"]')
@@ -140,28 +201,11 @@ courseLabel.id='courseLabel'
 const wide=matchMedia('(min-width:831px)')
 wide.onchange=()=>{
   if(!wide.matches||$('setup').hidden||!game)return
-  if(game.courses)previewTrack()
-  else previewGame(game)
-}
-function previewTrack(){
-  const id=coursePicker.value
-  const key=game.id+'/'+id
-  const show=()=>{
-    if(game?.id!==key.split('/')[0]||coursePicker.value!==id)return
-    if(!covers.has(key))covers.set(key,still(game,roster,1,id))
-    $('shot').replaceChildren(covers.get(key))
-  }
-  if(covers.has(key))show()
-  else{
-    const preview=new Image()
-    preview.src='/previews/kart.webp';preview.alt=''
-    $('shot').replaceChildren(preview)
-    if(wide.matches)ready(game,1).then(show)
-  }
+  previewGame(game)
 }
 coursePicker.onchange=()=>{
   if(room)send({type:'course',course:coursePicker.value})
-  else previewTrack()
+  else previewGame(game)
 }
 $('countLabel').before(courseLabel)
 function updateGuide(){
@@ -171,20 +215,33 @@ function updateGuide(){
   if(run)showGameKeys()
 }
 window.addEventListener('keymapchange',updateGuide)
+let previewVersion=0,lastShot
 function previewGame(item){
-  const show=()=>{
-    if(game!==item)return
-    const still=cover(item),shot=still.cloneNode()
-    shot.getContext('2d').drawImage(still,0,0)
-    $('shot').replaceChildren(shot)
+  const version=++previewVersion
+  const index=indexOf.get(item.id)
+  const course=item.courses?coursePicker.value:undefined
+  const cast=room?room.seats.map(s=>byId.get(s.character)):previewFighters(item,roster,index)
+  if(!room){
+    const other=cast.indexOf(pick)
+    if(other>0)cast[other]=cast[0]
+    cast[0]=pick
   }
-  if(covers.has(item.id))show()
-  else{
-    const preview=new Image()
-    preview.src='/previews/'+item.id+'.webp';preview.alt=''
-    $('shot').replaceChildren(preview)
-    if(wide.matches)ready(item).then(show)
+  const key=[item.id,course,...cast.map(f=>f.id)].join('/')
+  if(lastShot?.key===key){
+    $('shot').replaceChildren(lastShot.canvas)
+    return
   }
+  const preview=new Image()
+  preview.src='/previews/'+item.id+'.webp'
+  preview.alt=''
+  $('shot').replaceChildren(preview)
+  if(!wide.matches)return
+  ready(item,index,cast).then(()=>{
+    if(version!==previewVersion||$('setup').hidden)return
+    const canvas=still(item,roster,index,course,cast,true)
+    lastShot={key,canvas}
+    $('shot').replaceChildren(canvas)
+  })
 }
 function configure(item){
   game=item
@@ -193,8 +250,8 @@ function configure(item){
     coursePicker.replaceChildren(...Object.entries(game.courses).map(([id,t])=>new Option(t.name,id)))
     if(room)coursePicker.value=room.course
     coursePicker.disabled=!!room&&!room.host
-    previewTrack()
-  }else previewGame(item)
+  }
+  previewGame(item)
   $('title').textContent=game.name
   updateGuide()
   const seats=[1,2,3,4].filter(n=>supports(game,n))
@@ -215,8 +272,11 @@ function configure(item){
 function lobby(info){
   if($('picker').open&&!info.seats[editing]?.isBot&&editing!==info.me)$('picker').close()
   room=info
-  if(!['kart','wrestling','hecklers'].includes(info.id))preloadPoses(info.seats.map(s=>byId.get(s.character)))
-  preload(info.seats.map(s=>byId.get(s.character)),[]).then(ok=>{
+  const cast=info.seats.map(s=>byId.get(s.character))
+  if(info.id==='hotdogs'&&!cast.includes(roster[0]))cast.push(roster[0])
+  poses(info.id,cast)
+  const stages=info.id==='hecklers'?['cellar','stand']:backdrops[info.id]?[backdrops[info.id]]:[]
+  preload(cast,stages).then(ok=>{
     if(!ok&&room===info)notify('Some portraits could not load.')
   })
   run=null;music(null)
@@ -409,6 +469,9 @@ $('sound').onclick=()=>{
   $('sound').setAttribute('aria-pressed',on)
 }
 library()
+$('pickCast').onclick=()=>choose()
+if(saved&&byId.has(saved))setHeadliner(pick)
+if(pending.pick)choose()
 requestAnimationFrame(paint)
 document.body.style.cursor=''
 const query=new URL(location.href).searchParams

@@ -458,7 +458,7 @@ function drawPlayer(g, s, p, urgent) {
   ctx.save();
   if (!p.alive) ctx.globalAlpha = 0.85;
   g.character(p.seat.x + jitter, p.seat.y, p.character, p.team, {
-    scale, pose, flip: p.seat.x > 640, squash, bob: pose === 'cheer' ? Math.abs(Math.sin(s.t * 12 + p.index)) * 5 : 0,
+    scale, pose, progress: 1 - p.tossT / 0.35, flip: p.seat.x > 640, squash, bob: pose === 'cheer' ? Math.abs(Math.sin(s.t * 12 + p.index)) * 5 : 0,
   });
   ctx.restore();
   if (p.splats > 0 && (p.splatT > 0.08)) drawGoo(ctx, p.seat.x, p.seat.y - 50 * scale, scale, p.index, !p.alive ? 1 : 0.55);

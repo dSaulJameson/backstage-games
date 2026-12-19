@@ -515,7 +515,7 @@ function drawRider(g, s, p, i) {
   oval(ctx, x, y + 2, 44, 7, '#14161f60');
   drawBike(ctx, x, y, team, pedal);
   g.character(x - 4, y - 22, p.character, p.team, {
-    scale: 0.86 / Math.max(0.9, ch.size), pose: p.toss > 0 ? 'throw' : 'idle', bob: Math.abs(Math.sin(pedal)) * 3,
+    scale: 0.86 / Math.max(0.9, ch.size), pose: p.toss > 0 ? 'throw' : 'idle', progress: 1 - p.toss / 0.25, bob: Math.abs(Math.sin(pedal)) * 3,
   });
 }
 
@@ -531,10 +531,11 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = x0 + i * (w + 14), team = g.teams[p.team], name = character(p.character).name;
     g.box(x, 70, w, 46, 14, '#2a2350e0', team.light, 2);
-    circle(ctx, x + 22, 93, 11, team.color);
-    g.text(String(i + 1), x + 22, 93, { size: 12, color: '#fff' });
-    g.text(name, x + 40, 84, { align: 'left', size: 17, color: '#fff' });
-    g.text(`${p.bag} papers${p.streak >= 2 ? ` · streak ×${p.streak}` : ''}`, x + 40, 104, { align: 'left', size: 12, color: p.streak >= 2 ? '#ffd348' : '#cfc9f2' });
+    g.badge(p.character, team, x + 3, 73, 40);
+    circle(ctx, x + 44, 103, 10, team.dark);
+    g.text(String(i + 1), x + 44, 103, { size: 12, color: '#fff' });
+    g.text(name, x + 59, 84, { maxWidth: w - 124, align: 'left', size: 17, color: '#fff' });
+    g.text(`${p.bag} papers${p.streak >= 2 ? ` · streak ×${p.streak}` : ''}`, x + 59, 104, { maxWidth: w - 115, align: 'left', size: 12, color: p.streak >= 2 ? '#ffd348' : '#cfc9f2' });
     g.text(String(p.score), x + w - 16, 93, { align: 'right', size: 26, color: '#ffd348' });
   });
   if (s.t < 4) {

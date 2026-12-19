@@ -5,7 +5,7 @@
 // choice made while it was still loading.
 import {posters} from './posters.js'
 
-export const pending={game:null,join:null}
+export const pending={game:null,join:null,pick:false}
 const $=id=>document.getElementById(id)
 function element(tag,text){
   const node=document.createElement(tag)
@@ -20,18 +20,14 @@ function picture(src,eager){
   return im
 }
 function render(){
-  if($('features').childElementCount)return
-  const link=element('a')
-  link.href='/combat';link.className='poster duel'
-  link.append(picture('/previews/combat2.webp',true),element('b','Comedy Combat'),element('small','1–4 PLAYERS'))
-  $('features').append(link)
+  $('pickCast').onclick=()=>{pending.pick=true;document.body.style.cursor='progress'}
   posters.forEach(item=>{
     const button=element('button')
     button.className='poster'
     button.dataset.game=item.id
     button.append(picture('/previews/'+item.id+'.webp',item.feature),element('b',item.name),element('small',item.label))
     if(item.feature){
-      const img=picture(item.card,true)
+      const img=picture('/previews/cover-'+item.id+'.webp',true)
       img.className='cover'
       button.style.setProperty('--tone',item.tone)
       button.append(img)

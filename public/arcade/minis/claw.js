@@ -688,7 +688,10 @@ export default {
 function drawFace(g, id, x, y, rx, ry = rx) {
   const ctx = g.ctx, r = Math.max(rx, ry);
   circle(ctx, x, y, r, '#171229');
-  g.head(ctx, id, x, y, r * 1.87);
+  if (g.head(ctx, id, x, y, r * 1.87) === false) {
+    const initials = nameOf(id).split(' ').map(s => s[0]).join('').slice(0, 2);
+    g.text(initials, x, y, { size: r * 0.85, color: '#ffe6a8' });
+  }
   // Seam and stitches
   ctx.save();
   ctx.strokeStyle = '#b48c62';

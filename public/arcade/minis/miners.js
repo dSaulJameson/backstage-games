@@ -845,7 +845,8 @@ function drawHud(g, s) {
     const x = left ? 24 + slot * (W + 14) : 1256 - W - (n - leftCount - 1 - slot) * (W + 14);
     const team = teams[p.team], ch = character(p.character);
     g.box(x, 14, W, 48, 14, '#140c08e0', team.color, 3);
-    g.text(ch.name, x + 16, 38, { align: 'left', size: 20, color: team.light });
+    g.badge(p.character, team, x + 4, 18, 40);
+    g.text(ch.name, x + 54, 38, { maxWidth: W - 148, align: 'left', size: 20, color: team.light });
     drawGem(ctx, x + W - 74, 38, 3, s.t + i, false);
     g.text(String(p.score), x + W - 16, 39, { align: 'right', size: 26, color: '#fff6dc' });
   });

@@ -174,10 +174,71 @@ function pad(g){
   }
 }
 
+// The wheel and both wrists share a steering axis. Shoulders stay fixed
+// to the seat while elbows follow the grips and the head leans into turns.
+function driver(g,p,f,head,shine,color){
+  const sleeve=f.detail==='varsity'?'#fbeccc':f.shirt
+  const bare=f.top==='tank'||f.top==='singlet'
+  const tilt=p.turn*.26
+  const jacket=grad(g,-152,61,shine,sleeve,sleeve,'#181228')
+  const skin=grad(g,-143,46,shine,f.skin,f.shadow)
+  const shoulder=33*Math.sqrt(f.build)
+  // High seat bolsters and reflective piping.
+  box(g,ink,-64,-148,128,62,26)
+  box(g,color,-60,-144,120,56,23)
+  box(g,'#261c38',-57,-141,114,54,22)
+  box(g,ink,-48,-152,96,62,21)
+  box(g,grad(g,-149,65,f.accent,f.shirt,f.shirt,'#130d24'),-45,-149,90,60,20)
+  for(const d of [-1,1]){
+    g.save();g.scale(d,1)
+    poly(g,ink,14,-149,30,-147,22,-97,8,-97)
+    poly(g,f.accent,18,-146,26,-144,19,-99,12,-99)
+    rect(g,ink,13,-118,11,7);rect(g,shine,15,-116,7,2)
+    poly(g,ink,64,-89,89,-83,108,-73,109,-55,66,-53)
+    poly(g,color,69,-84,87,-80,104,-70,105,-60,68,-59)
+    poly(g,shine,74,-81,87,-77,99,-70,88,-73)
+    const hx=57*Math.cos(tilt),hy=-122+d*57*Math.sin(tilt)
+    const ex=shoulder+14,ey=-102+d*p.turn*5
+    g.lineCap='round';g.lineJoin='round'
+    for(const [w,tint] of [[29,ink],[23,bare?skin:jacket]]){
+      g.strokeStyle=tint;g.lineWidth=w
+      g.beginPath();g.moveTo(shoulder,-134);g.quadraticCurveTo(shoulder+11,-130,ex,ey)
+      g.lineTo(hx,hy);g.stroke()
+    }
+    poly(g,'#ffffff70',shoulder-3,-144,shoulder+7,-142,shoulder+15,-128,shoulder+5,-135)
+    poly(g,'#0e0a2c66',shoulder-6,-131,ex-6,ey-5,ex+10,ey,ex-9,ey+7)
+    g.restore()
+  }
+  g.save();g.translate(p.turn*10,-174)
+  g.rotate(p.turn*.13)
+  disc(g,'#160f2277',0,39,34,12)
+  head(g,p.character,0,0,107,p.turn<-.12?-1:1)
+  g.restore()
+  g.save();g.translate(0,-122);g.rotate(tilt)
+  for(const d of [-1,1]){
+    g.save();g.scale(d,1)
+    g.beginPath();g.moveTo(36,25);g.quadraticCurveTo(70,-2,51,-21)
+    g.strokeStyle=ink;g.lineWidth=13;g.stroke()
+    g.strokeStyle='#66637b';g.lineWidth=6;g.stroke()
+    rect(g,shine,48,-21,7,3)
+    const glove=f.detail==='gloves'
+    box(g,ink,43,-12,28,24,9)
+    box(g,glove?'#393546':f.shadow,46,-10,22,19,7)
+    for(let i=0;i<4;i++){
+      const y=-9+Math.abs(i-1.5)*1.3,x=46.5+i*5.3
+      box(g,glove?'#484257':f.skin,x,y,4.9,12,2.4)
+      box(g,glove?'#ada6bc':'#fff3cfaa',x+.5,y+1,3,3,1.5)
+    }
+    disc(g,ink,48,3,6,7)
+    disc(g,glove?'#3e354b':f.skin,48,3,4.2,5.2)
+    g.restore()
+  }
+  g.restore()
+}
+
 function kart({ctx:g,head},p,tick,me,night){
   const color=colors[p.index]
   const f=costume(p.character)
-  const accent=f.accent
   const speed=Math.min(1,p.speed/50)
   const shine=night?'#88eaff':'#fff2c4'
   const body=grad(g,-114,103,shine,color,color,'#351945')
@@ -222,35 +283,7 @@ function kart({ctx:g,head},p,tick,me,night){
   box(g,body,-54,-115,108,64,29)
   box(g,ink,-32,-134,64,54,15)
   box(g,'#352d44',-28,-130,56,45,11)
-  // Shoulder yoke, harness and bare knuckles show above the rear wing.
-  const jacket=grad(g,-144,56,accent,f.shirt,f.shirt,'#130d24')
-  box(g,ink,-48,-148,96,61,21)
-  box(g,jacket,-44,-144,88,56,18)
-  for(const d of [-1,1]){
-    g.save();g.scale(d,1)
-    poly(g,ink,27,-139,47,-137,58,-118,67,-134,79,-119,59,-91,32,-98)
-    poly(g,jacket,32,-136,44,-134,57,-112,67,-126,74,-118,56,-96,36,-103)
-    poly(g,accent,17,-138,27,-141,21,-99,13,-99)
-    poly(g,'#fffcec88',23,-141,34,-141,46,-134,34,-136)
-    box(g,ink,54,-141,27,28,8)
-    box(g,f.detail==='gloves'?ink:f.skin,57,-138,21,19,6)
-    for(let i=0;i<4;i++){
-      disc(g,f.shadow,60+i*5,-132,3,5)
-      disc(g,f.skin,60+i*5,-134,2.5,4)
-      disc(g,'#fff8da95',60+i*5,-136,1.5,1)
-    }
-    rect(g,f.shadow,59,-124,15,4)
-    disc(g,f.skin,59,-125,3.5,5)
-    box(g,ink,50,-118,22,7,2)
-    poly(g,ink,64,-89,89,-83,108,-73,109,-55,66,-53)
-    poly(g,body,69,-84,87,-80,104,-70,105,-60,68,-59)
-    poly(g,shine,74,-81,87,-77,99,-70,88,-73)
-    g.restore()
-  }
-  g.save();g.translate(p.turn*10,-172)
-  g.rotate(p.turn*.13)
-  head(g,p.character,0,0,109,p.turn<-.12?-1:1)
-  g.restore()
+  driver(g,p,f,head,shine,color)
   for(const d of [-1,1]){
     poly(g,ink,d*30,-84,d*56,-84,d*65,-47,d*45,-47)
     rect(g,'#dbd9da',d*53-3,-82,6,27)
@@ -285,7 +318,7 @@ function kart({ctx:g,head},p,tick,me,night){
   }
   if(!me)label(g,'P'+(p.index+1),0,-237,36,color,'center',8)
 }
-function hud(g,s,p){
+function hud({ctx:g,bust,head},s,p){
   const t=s.track
   box(g,'#100d24e8',26,22,278,86,14)
   label(g,s.players.length===1?'TT':p.place+['','ST','ND','RD','TH'][p.place],43,68,55,gold,'left')
@@ -305,9 +338,16 @@ function hud(g,s,p){
     disc(g,colors[q.index],pt.mx,pt.my,q===p?8:6)
   }
   g.restore()
-  box(g,'#100d24ed',26,116,216,48,9)
-  label(g,'P'+(p.index+1),43,141,24,colors[p.index],'left')
-  label(g,p.item?p.item.toUpperCase():'GET TICKETS',88,141,23,p.item?gold:'#d7cdeb','left')
+  const accent=colors[p.index]
+  box(g,'#100d24ed',26,116,278,74,12)
+  g.save()
+  g.beginPath();g.roundRect(26,116,78,74,11);g.clip()
+  rect(g,grad(g,116,74,accent,'#221738'),26,116,78,74)
+  if(!bust?.(g,p.character,65,214,97))head(g,p.character,65,154,65)
+  g.restore()
+  label(g,'P'+(p.index+1),116,154,29,accent,'left')
+  label(g,p.item?p.item.toUpperCase():'GET TICKETS',160,154,23,p.item?gold:'#d7cdeb','left')
+  if(p.item)rect(g,gold,161,175,122,3)
   box(g,'#100d24eb',502,641,276,61,14)
   label(g,Math.round(p.speed*3.6)+' KM/H',517,673,28,white,'left')
   for(let i=0;i<8;i++){
@@ -398,5 +438,5 @@ export function draw(kit,s){
     for(const [at,a] of [[0,'84'],[.14,'00'],[.86,'00'],[1,'84']])rim.addColorStop(at,tint+a)
     rect(g,rim,0,0,1280,720)
   }
-  hud(g,s,p)
+  hud(kit,s,p)
 }

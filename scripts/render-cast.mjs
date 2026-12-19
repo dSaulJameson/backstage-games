@@ -38,7 +38,7 @@ try{
         render.setSize(w,h)
       }
       const pose=([action,progress,t=.1,y=0])=>{
-        rig.update({action,progress,dir:1,y,kind:f.move.kind},t)
+        rig.update({action,progress,dir:1,y,kind:f.move.kind,duration:40,impact:10},t)
         // A misplaced color in a cross-section can project geometry across the stage.
         const bounds=new T.Box3().setFromObject(rig.root,true)
         const extent=bounds.getSize(new T.Vector3())
@@ -47,15 +47,31 @@ try{
       }
       const sheet=document.createElement('canvas')
       const g=sheet.getContext('2d')
-      const dim=192
-      sheet.width=dim*4;sheet.height=dim*3
+      const dim=240
+      sheet.width=dim*4;sheet.height=dim*6
       view(dim,dim,.185,1.52,3.93)
       const frames=[['idle',0],['idle',0,.64],['punch',.34],['win',1],
-        ...[0,1,2,3].map(i=>['walk',i/4,.143*i]),['hit',.22],['idle',.5,.1,1],['kick',.4],['block',.5]]
+        ...[0,1,2,3].map(i=>['walk',i/4,.143*i]),['hit',.22],['idle',.5,.1,1],['kick',.4],['block',.5],
+        ['punch',.13],['punch',.23],['punch',.64],['kick',.18],
+        ['kick',.57],['kick',.75],['special',.13],['special',.25],
+        ['special',.47],['special',.68],['ko',.28],['ko',.95]]
+      // Retain the first twelve tiles for the community sample sheets.
       frames.forEach((frame,i)=>{
+        // Leave space for the full horizontal reach of kicks and knockdowns.
+        if(i===16)view(dim,dim,.185,1.52,4.65)
         pose(frame)
         g.drawImage(render.domElement,i%4*dim,Math.floor(i/4)*dim)
       })
+      // Reject a clipped frame before it can overwrite a working sheet.
+      const pixels=g.getImageData(0,0,sheet.width,sheet.height).data
+      for(let i=0;i<frames.length;i++){
+        const x=i%4*dim,y=Math.floor(i/4)*dim
+        const solid=(dx,dy)=>pixels[4*((y+dy)*sheet.width+x+dx)+3]>100
+        for(let n=0;n<dim;n++){
+          if(solid(n,1)||solid(1,n)||solid(n,dim-2)||solid(dim-2,n))
+            throw Error('Clipped pose '+f.id+' at tile '+i)
+        }
+      }
       scene.remove(rig.root);rig.dispose?.()
       return sheet.toDataURL('image/webp',.83)
     }

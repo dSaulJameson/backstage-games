@@ -291,10 +291,10 @@ export default {
     const kx = 420 + 150 * (1 - Math.pow(1 - walkIn, 2)), feet = 706;
     const kicked = s.phase === 'fly' || s.phase === 'result';
     oval(ctx, kx, feet, 52, 11, '#33416a55');
-    const kickPose = kicked ? (s.phase === 'fly' || s.phaseT < 0.25 ? 'throw' : scored ? 'cheer' : outcome ? 'hit' : 'idle')
+    const kickPose = kicked ? (s.phase === 'fly' || s.phaseT < 0.25 ? 'kick' : scored ? 'cheer' : outcome ? 'hit' : 'idle')
       : s.phase === 'walk' ? (Math.floor(s.phaseT * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
     g.character(kx, feet, shooter.character, shooter.team, {
-      scale: 1.85 / Math.max(ch.size, 0.88), pose: kickPose,
+      scale: 1.85 / Math.max(ch.size, 0.88), pose: kickPose, progress: s.phase === 'fly' ? 0.25 + 0.4 * s.phaseT / s.shot.T : 0.74,
       bob: scored && s.phaseT > 0.25 ? Math.abs(Math.sin(s.phaseT * 12)) * 10 : s.charging ? Math.sin(s.t * 40) * 1.2 : 0,
     });
     if (!kicked) drawBall(ctx, BALL.x, BALL.y, BALL.r, s.t * 0);

@@ -446,7 +446,7 @@ function drawLane(g, s, p, i, n) {
   const feet = geo.y0 + geo.pitch - 2, scale = clamp(geo.pitch / 96, 0.8, 1.5) / Math.max(ch.size, 0.88);
   oval(ctx, 70, feet, 30 * scale, 6 * scale, '#00000050');
   g.character(70, feet, p.character, p.team, {
-    scale, pose: p.oops > 0 ? 'hit' : p.squirt > 0 ? 'throw' : p.happy > 0 && p.combo >= 10 ? 'cheer' : 'idle',
+    scale, progress: 1 - p.squirt / 0.16, pose: p.oops > 0 ? 'hit' : p.squirt > 0 ? 'throw' : p.happy > 0 && p.combo >= 10 ? 'cheer' : 'idle',
   });
 }
 

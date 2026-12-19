@@ -2,12 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Backstage Games · Arcade</title>
+<title>Backstage Games · The Comedy Arcade</title>
+<meta name="description" content="Play as your favorite comics. Fight hecklers, race karts, wrestle or take on the comedy club circuit with up to four players.">
 <link rel="icon" href="/mic.svg">
 <link rel="modulepreload" href="/arcade/home.js">
 <link rel="modulepreload" href="/arcade/posters.js">
 <link rel="stylesheet" href="/arcade/style.css">
 <link rel="stylesheet" href="/accounts.css">
+<link rel="stylesheet" href="/arcade/marquee.css">
 <link rel="preload" href="/fonts/anton.woff2" as="font" crossorigin>
 </head>
 <body>
@@ -23,10 +25,30 @@
 <main>
 <section id="library">
 <div class="top">
-<h1>THE <em>ARCADE</em></h1>
+<h1>The <em>Arcade</em></h1>
+<button id="pickCast" aria-haspopup="dialog">Pick a comic</button>
 <form id="join"><label for="code">Got a room?</label><input id="code" autocomplete="off" maxlength="5" required placeholder="CODE" aria-label="Room code"><button class="primary">Join</button></form>
 </div>
-<div id="features"></div>
+<div id="features">
+<div id="spotlight">
+<a class="poster duel" href="/combat?fighter=josie-marcellino&amp;opponent=luis-j-gomez">
+  <div id="pair">
+    <figure><img fetchpriority="high" src="/cards/josie-marcellino.webp" alt=""><figcaption>Josie Marcellino</figcaption></figure>
+    <i>VS</i>
+    <figure><img fetchpriority="high" src="/cards/luis-j-gomez.webp" alt=""><figcaption>Luis J. Gomez</figcaption></figure>
+  </div>
+  <div class="billingTitle"><span>1–4 players &nbsp; / &nbsp; Fighting</span>
+    <h2>Comedy <em>Combat</em></h2>
+    <strong>Play now <i>»</i></strong>
+  </div>
+</a>
+<div id="pairControls" hidden>
+  <button id="pairPrev" aria-label="Previous matchup">‹</button>
+  <button id="pairPlay" aria-label="Pause matchups">Ⅱ</button>
+  <button id="pairNext" aria-label="Next matchup">›</button>
+</div>
+</div>
+</div>
 <div class="top"><h2>Short sets <span class="tourNote">(mini games from Headliner Tour)</span></h2><button id="surprise">Random game ↗</button></div>
 <div id="minis"></div>
 </section>
@@ -58,10 +80,10 @@
 </section>
 </main>
 <!-- shared dialogs -->
-<dialog id="picker"><div><h2>Choose a comic</h2><button id="close">Close</button></div>
-<input type="search" id="search" aria-label="Search comics" placeholder="Search the roster"><div id="faces"></div></dialog>
+<dialog id="picker"><div><h2>Choose a comic <small id="matches"></small></h2><button id="close">Close</button></div>
+<input type="search" id="search" aria-label="Search comics" placeholder="Search comics or special moves"><div id="faces"></div><div id="pickDetail"></div></dialog>
 <p id="notice" role="status" hidden></p>
 <script type="module" async src="/arcade/home.js"></script>
 <script type="module" src="/accounts.js"></script>
-<script type="module" src="/arcade/app.js"></script>
+<script type="module" fetchpriority="low" src="/arcade/app.js"></script>
 </body></html>

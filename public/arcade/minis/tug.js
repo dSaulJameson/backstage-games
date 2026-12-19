@@ -248,7 +248,7 @@ export default {
       oval(ctx, x, FEET + 3, 46, 12, '#4a5a7a40');
       oval(ctx, x, FEET + 3, 36, 8, team.color + '50');
       g.character(x, y, p.character, p.team, {
-        scale, pose, flip: p.team === 1, tilt: won || sunk ? 0 : dirOf(p.team) * lean,
+        scale, pose, progress: (0.28 - p.pullT) / 0.18, flip: p.team === 1, tilt: won || sunk ? 0 : dirOf(p.team) * lean,
         bob: won ? Math.abs(Math.sin(s.t * 12 + p.index)) * 6 : 0,
       });
       if (p.dunks > 0 && (!sunk || s.phaseT > 0.5)) drawMud(ctx, x, y - 40 * scale, scale, p.index, p.dunks);

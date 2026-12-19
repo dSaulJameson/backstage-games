@@ -43,7 +43,7 @@ try{
     await hero.evaluate(im=>im.decode())
     assert.equal(await hero.getAttribute('src'),await p.locator('#strip [data-id="'+id+'"] img').getAttribute('src'))
   }
-  await checkPortrait('big-jay-oakerson')
+  await checkPortrait('josie-marcellino')
   await checkPortrait('luis-j-gomez')
   for(const id of ['josie-marcellino','joe-rogan','big-jay-oakerson']){
     await p.click('#p1')

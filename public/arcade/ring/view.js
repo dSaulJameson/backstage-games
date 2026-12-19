@@ -58,8 +58,12 @@ function hud(g,s) {
     const color=colors[p.index],right=p.index>=slots
     const x=(right?715:14)+p.index%slots*span,w=span-9
     shape(c,[x+9,9,x+w,9,x+w-9,91,x,91],ink,color,2)
-    shape(c,[x+9,9,x+70,9,x+59,90,x,90],color)
-    g.head(c,p.character,x+36,49,58,right?-1:1)
+    c.save()
+    shape(c,[x+9,9,x+70,9,x+59,90,x,90],grad(c,9,81,color,ink))
+    c.clip()
+    if(!g.bust?.(c,p.character,x+35,111,101,right?-1:1))
+      g.head(c,p.character,x+36,49,58,right?-1:1)
+    c.restore()
     text(c,'P'+(p.index+1)+'   '+p.name.toUpperCase(),x+72,30,23,w-86,white,0,'left')
     rect(c,x+71,47,w-91,15,'#3c3546')
     rect(c,x+71,47,(w-91)*p.hp/100,15,color)
@@ -91,8 +95,10 @@ function impact(c,e){
     star(c,0,0,r*.58,white);c.restore()
   }
   if(e.word&&e.style!=='count'&&e.style!=='throw'){
-    c.translate(0,-104-age*57);c.rotate(-.084)
-    text(c,e.word.toUpperCase(),0,0,40+12*unit(1-age*9),280,e.style==='save'?white:gold,8)
+    // Reversals often happen just as the next grapple starts. Put that
+    // callout by the mat, away from the next prompt and both faces.
+    c.translate(0,e.style==='save'?106-age*28:-104-age*57);c.rotate(-.084)
+    text(c,e.word.toUpperCase(),0,0,(e.style==='save'?33:40)+12*unit(1-age*9),280,e.style==='save'?white:gold,8)
   }
   c.restore()
 }
@@ -103,7 +109,9 @@ function badge(c,p){
   if(p.action==='thrown'||p.action==='toss'||p.action==='pin'||p.action==='pinned')return
   const top=y-(cover?97:217*(1+p.z*.00055))
   const w=cover?55:held?61:24
-  c.save();c.translate(x,top)
+  // Leave room for the reversal prompt while both fighters share a grapple.
+  const shift=held?-p.face*31:p.action==='clutch'?-p.face*18:0
+  c.save();c.translate(x+shift,top)
   shape(c,[-w,-16,w,-16,w-4,12,8,12,0,19,-8,12,-w-3,12],held?gold:colors[p.index],ink,3)
   text(c,cover?'B   PIN P'+(p.index+1):held?(p.counter>0?'GRABBED':'C   REVERSE'):'P'+(p.index+1),0,-1,19,w*2-8,ink)
   if(p.cool>0&&!held&&!cover){
@@ -153,8 +161,8 @@ export function draw(g,s){
   const layer=p=>p.z+(p.action==='pin'?1:p.action==='pinned'?-1:0)
   for(const p of [...s.players].sort((a,b)=>layer(a)-layer(b)))wrestle(g,s,p)
   front(c)
-  for (const p of s.players)badge(c,p)
   for (const e of s.effects)impact(c,e)
+  for (const p of s.players)badge(c,p)
   c.restore()
   hud(g,s)
   for(const e of s.effects)if(e.style==='throw'&&e.life<.69){

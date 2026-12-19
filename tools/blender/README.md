@@ -4,7 +4,7 @@ Comedy Combat II renders the selected fighters with Three.js. Blender is an offl
 
 ## Editing
 
-The Blender scene contains a training mannequin with a 16-bone armature and a weighted jersey. Play frames 1–25 for a jab and 31–55 for a front kick. The timeline marks contact at 13 and 43. This is a pose reference. Faces, skates, sleeves, shoes, hands and outfit details come from the game at runtime.
+The Blender scene contains a training mannequin with a 16-bone armature and a weighted jersey. Play frames 1–25 for a jab and 31–55 for a front kick. The timeline marks contact at 13 and 43. This is a pose reference. The rig includes the hand sculpt. Faces, skates, sleeves, shoes and outfit details come from the game at runtime.
 
 Change joint rotations in Pose Mode and insert rotation keys. Maintain the Jersey object's ring topology and the three normalized vertex groups. The exporter samples every frame and writes the left wrist and ankle paths, shoulder travel, waist lift and the rest surface with skin weights. Keep the object and bone names stable. Export from an edited copy with the project root as the working directory.
 
@@ -20,6 +20,10 @@ The limbs and neck on the mannequin are fused muscle sculpts. `tools/blender/ana
 
 `public/combat2/wardrobe.js` fits the garment to each costume, blends the captured paths with the guard and aligns the strike to the server's impact tick. The other limbs use inverse kinematics. Character expressions come from morph targets on the approved portrait surface. Test from the game camera on both sides. The back of the head only has silhouette and sampled hair colour.
 
+## Hand sculpt
+
+The build runs `tools/blender/hand.py` after the limb sculpt. It fuses the curled fingers, thumb and palm, fits both wrists on the rig, and exports geometry, glove regions and shading to `public/combat2/hand.js`. Run the script by itself with Blender in background mode on a copy of the rig to adjust the hands. Check both the guard and punch with each hand facing the camera.
+
 ## Rebuilding the reference scene
 
 Use Blender 5.2, Python with NumPy and c3d 0.6.0, and the commands below from the project root. This replaces the scratch scene and regenerates `public/combat2/tailoring.js`. Save custom edits elsewhere first.
@@ -34,7 +38,7 @@ python tools/blender/capture.py
 & $blender --background --factory-startup -t 3 --python-exit-code 1 --python tools/blender/build.py
 ```
 
-Run `npm test` and `npm run test:duel`. After reviewing both poses, `npm run export:cast` writes pose sheets only. Selection illustrations stay separate. Run `node scripts/check-home.mjs --build` to update thumbnails. These last two commands replace local artwork. Use them in an asset checkout only.
+Run `npm test` and `npm run test:duel`. After reviewing both poses, `npm run export:cast` writes pose sheets only. The 24 tiles include walk, strike, special and knockdown frames. The last two rows use a wider view for long kicks and falls. Selection illustrations stay separate. Run `node scripts/check-home.mjs --build` to update thumbnails. These last two commands replace local artwork. Use them in an asset checkout only.
 
 ## Motion credits
 

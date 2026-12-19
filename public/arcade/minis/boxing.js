@@ -585,7 +585,7 @@ function drawFighter(g, s, p) {
   }
   const fx = Math.cos(p.face), fy = Math.sin(p.face) * K, flip = fx < 0;
   const wob = p.wobble > 60 ? Math.sin(s.t * 10) * Math.min(0.12, p.wobble / 900) : 0;
-  const pose = p.state === 'fall' || p.stun > 0.05 ? 'hit' : p.jabT > 0 || p.lunge > 0 ? 'throw' : p.moving ? (Math.floor(s.t * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
+  const pose = p.state === 'fall' || p.stun > 0.05 ? 'hit' : p.blocking ? 'block' : p.jabT > 0 || p.lunge > 0 ? 'punch' : p.moving ? (Math.floor(s.t * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
   ctx.globalAlpha = alpha;
   if (p.flash > 0) {
     ctx.globalAlpha = alpha * 0.5;
@@ -609,7 +609,7 @@ function drawFighter(g, s, p) {
     drawMitten(g, x + side * 20 + fx * reach, hand - 2 + fy * reach, p.face, p.lunge > 0 ? 1.45 : 1.15, team);
   };
   if (behind) mittens();
-  g.character(x, y, p.character, p.team, { scale, pose, flip, tilt: tilt + wob });
+  g.character(x, y, p.character, p.team, { scale, pose, flip, progress: 1 - Math.max(p.jabT / 0.17, p.lunge / 0.16), tilt: tilt + wob });
   if (!behind) mittens();
   ctx.globalAlpha = 1;
   if (p.state === 'fight' || p.state === 'drop') {
@@ -636,9 +636,10 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = x0 + i * (w + gap), y = 654, team = teams[p.team], out = p.state === 'out';
     g.box(x, y, w, 54, 14, out ? '#1a2148b0' : '#121a3cf0', team.color, 2.5);
-    g.text(character(p.character).name, x + 14, y + 17, { align: 'left', size: 18, color: out ? '#9aa6c8' : team.light });
+    g.badge(p.character, team, x + 3, y + 3, 48);
+    g.text(character(p.character).name, x + 57, y + 17, { maxWidth: w - 146, align: 'left', size: 18, color: out ? '#9aa6c8' : team.light });
     for (let k = 0; k < LIVES; k++) {
-      g.text('♥', x + 20 + k * 22, y + 39, { size: 20, color: k < p.lives ? '#ff5d73' : '#3b4570' });
+      g.text('♥', x + 65 + k * 22, y + 39, { size: 20, color: k < p.lives ? '#ff5d73' : '#3b4570' });
     }
     if (out) g.text('OUT', x + w - 14, y + 27, { align: 'right', size: 22, color: '#9aa6c8' });
     else {
@@ -646,6 +647,6 @@ function drawHud(g, s) {
       g.text(`${Math.round(p.wobble)}%`, x + w - 14, y + 22, { align: 'right', size: 24, color: hot });
       g.text('wobble', x + w - 14, y + 42, { align: 'right', size: 12, color: '#aab6dd', weight: 'normal' });
     }
-    if (p.kos) g.text(`${p.kos} KO`, x + 98, y + 39, { align: 'left', size: 14, color: '#ffd780' });
+    if (p.kos) g.text(`${p.kos} KO`, x + 134, y + 39, { align: 'left', size: 14, color: '#ffd780' });
   });
 }

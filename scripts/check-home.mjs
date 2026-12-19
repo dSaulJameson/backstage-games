@@ -27,9 +27,9 @@ async function build(){
   const out=await p.evaluate(async roster=>{
     const entry=document.querySelector('script[src$="/arcade/app.js"]').src
     const {catalog}=await import(new URL('./catalog.js',entry))
-    const {preload,preloadPoses,still}=await import(new URL('./presentation.js',entry))
+    const {preload,preloadPoses,previewFighters,still}=await import(new URL('./presentation.js',entry))
     const {features,label}=await import(new URL('./covers.js',entry))
-    await Promise.all([preload(roster),preloadPoses(roster)])
+    await preload(roster)
     const byId=new Map(roster.map(f=>[f.id,f]))
     const shrink=(source,width)=>{
       const c=document.createElement('canvas')
@@ -54,12 +54,27 @@ async function build(){
       g.restore()
     }
     const files={banner:shrink(banner,640),combat2:shrink(faceoff,560)},posters=[]
-    ;[...catalog.values()].forEach((item,i)=>{
+    for(const id of ['creek','cellar','stand','store','mothership']){
+      const im=new Image()
+      im.src='/stages/'+id+'.webp';await im.decode()
+      files['stage-'+id]=shrink(im,704)
+    }
+    for(const [i,item] of [...catalog.values()].entries()){
+      await preloadPoses(previewFighters(item,roster,i))
       const look=features[item.id]
-      files[item.id]=shrink(still(item,roster,i),look?640:400)
+      if(look){
+        const im=new Image()
+        im.src=(byId.get(look[1])??roster[0]).card
+        await im.decode()
+        const c=document.createElement('canvas')
+        c.height=210;c.width=Math.round(c.height*im.width/im.height)
+        c.getContext('2d').drawImage(im,0,0,c.width,c.height)
+        files['cover-'+item.id]=c.toDataURL('image/webp',.78)
+      }
+      files[item.id]=shrink(still(item,roster,i),look?496:360)
       posters.push({id:item.id,name:item.name,label:label(item),feature:!!look,
         ...look&&{card:(byId.get(look[1])??roster[0]).card,tone:look[2]}})
-    })
+    }
     return {files,posters}
   },roster)
   mkdirSync('public/previews',{recursive:true})
