@@ -1,4 +1,7 @@
 import {costume} from '../costumes.js'
+import {grapplePose} from './grapple.js'
+import {fitShirt,strikeTrack} from './wardrobe.js'
+import {features} from './sculpt-features.js'
 import * as THREE from './vendor/three.module.min.js'
 
 // Body coordinates are in arena units. The two opponents are built facing +X,
@@ -219,7 +222,7 @@ function screenPrint(c,k){
 }
 
 function jersey(parent,kit) {
-  const {jay,luis,build,fitted,width}=kit
+  const {jay,luis}=kit
   // Original stage-kit screen prints. The fabric follows the changing radius
   // of the ribcage and abdomen instead of sitting on a flat badge.
   const canvas=document.createElement('canvas')
@@ -270,65 +273,111 @@ function jersey(parent,kit) {
   tex.colorSpace=THREE.SRGBColorSpace
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping
   const mat=stageMaterial({map:tex,roughness:.85})
-  const rows=jay?
-    [[-.06,.344,.285],[.01,.36,.292],[.034,.373,.29],[.059,.355,.284],[.10,.395,.312],[.135,.394,.318],[.27,.445,.38],[.41,.437,.372],[.53,.422,.335],[.67,.422,.309],[.76,.43,.287],[.84,.397,.229],[.9,.24,.181],[.921,.165,.141]]:
-    [[ -.108,.324,.247],[-.062,.332,.256],[-.032,.329,.252],[.004,.335,.258],[.071,.304,.218],[.16,.283,.202],[.19,.273,.205],[.222,.258,.196],[.28,.281,.205],[.36,.27,.19],[.48,.302,.218],[.57,.336,.217],[.66,.357,.252],[.76,.359,.224],[.858,.301,.20],[.91,.186,.123],[.918,.14,.106]]
-  const xyz=[],uv=[],idx=[],n=32
-  for(let j=0;j<rows.length;j++){
-    const [rawY,baseX,baseZ]=rows[j]
-    const y=luis&&rawY<.16?.17+rawY*.15:rawY
-    const waist=1-ease(Math.abs(y-.315),.045,.29)
-    const bulk=jay||luis?0:(build-1)*.17+.025
-    const tuck=luis&&rawY<.16?.80:1
-    const w=baseX*width*tuck+(fitted?-.033:bulk)*waist+(fitted?.034*(1-ease(y,.01,.19)):0)
-    const d=baseZ*width*tuck+(fitted?-.015:bulk)*waist+(fitted?.046*ease(y,.46,.64)*(1-ease(y,.71,.83)):0)
-    for(let i=0;i<=n;i++){
-      const a=tau*(i/n-.5)
-      const gather=sin(a*7+j*.83)*.004+(y<.25?.006*sin(a*5+j*.7):0)
-      const pleat=.014*cos(a*22+y*17)*Math.max(0,.5-cos(a)**2)
-      const pec=jay?0:.033*ease(y,.5,.624)*(1-ease(y,.66,.81))*sin(a*3.2)**2
-      xyz.push((w+pleat)*sin(a),y+gather,(jay?.034:.012)+(d+gather+pec)*cos(a))
-      uv.push(.5+a/(jay||luis?2.96:3.69),clamp((y-.032)/.861))
-      if(i&&j){
-        const k=j*(n+1)+i
-        idx.push(k-n-2,k-n-1,k-1,k-n-1,k,k-1)
-      }
-    }
-  }
-  const geo=new THREE.BufferGeometry()
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3))
-  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
-  geo.setIndex(idx);geo.computeVertexNormals()
-  const shirt=new THREE.Mesh(geo,mat)
-  shirt.castShadow=true;parent.add(shirt)
-  return tex
+  return {print:tex,fit:fitShirt(parent,mat,kit)}
 }
 
 function face(parent,kit) {
-  const {id,jay,luis}=kit
-  // Map the approved likeness onto a curved relief with a cheek, brow and
-  // nose ridge. Keep a high ambient contribution to retain the painted values.
-  const geo=new THREE.PlaneGeometry(jay?.45:.473,.569,28,28)
-  const p=geo.attributes.position
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i)
-    const peak=(u,v,r)=>Math.exp(-((u-x)**2+(v-y)**2)/r)
-    p.setZ(i,.211-1.75*x*x-1.37*y*y+.052*peak(.113,-.032,.0017)+.017*peak(.06,.04,.004))
-  }
-  geo.computeVertexNormals()
+  const {id,jay,luis,seed}=kit
+  const anchors=features[id]
+  const [ex,ey,fx,fy,nx,ny,mx,my,glasses]=anchors||[47,47,71,47,61,61,61,73]
   let loaded
   const ready=new Promise(resolve=>{loaded=resolve})
-  const map=new THREE.TextureLoader().load('/fighters/'+id+'.webp',t=>{
-    if(!jay&&!luis)head.scale.x=t.image.width/t.image.height*.569/.473
-    head.scale.y=1/Math.sqrt(kit.height)
-    loaded(true)
-  },undefined,()=>loaded(false))
+  const map=new THREE.TextureLoader().load('/fighters/'+id+'.webp',build,undefined,()=>loaded(false))
   map.colorSpace=THREE.SRGBColorSpace
-  const mat=new THREE.MeshStandardMaterial({map,emissiveMap:map,color:0xbfbfbf,emissive:0xb3b3b3,
-    alphaTest:.4,roughness:.92})
+  const mat=new THREE.MeshStandardMaterial({map,emissiveMap:map,color:0xc7c7c7,emissive:0xa9a9a9,
+    alphaTest:.4,roughness:.82})
+  const geo=new THREE.BufferGeometry()
   const head=new THREE.Mesh(geo,mat)
+  head.scale.y=1/Math.sqrt(kit.height)
+  head.visible=false
   parent.add(head)
-  return {head,ready}
+  function build({image}){
+    const height=.569,width=jay?.45:luis?.473:height*image.width/image.height
+    // Follow each portrait's silhouette from the jaw to the crown. Keep the
+    // projected UVs fixed on the front and wrap the temples around the skull.
+    const rings=60,front=52,back=16,stride=front+back
+    const canvas=document.createElement('canvas')
+    canvas.width=128;canvas.height=rings+1
+    const ctx=canvas.getContext('2d')
+    ctx.drawImage(image,0,0,128,rings+1)
+    const pixels=ctx.getImageData(0,0,128,rings+1).data
+    const border=Array.from({length:rings+1},(_,r)=>{
+      let l=0,h=127
+      while(l<127&&pixels[(128*r+l)*4+3]<80)l++
+      while(h>l&&pixels[(128*r+h)*4+3]<80)h--
+      return h>l?[l/128,(h+1)/128]:[.5,.5]
+    })
+    const positions=[],uv=[],indices=[],tense=[],drop=[],grin=[]
+    for(let r=0;r<=rings;r++){
+      const v=r/rings,y=height*(.5-v),b=100*v
+      const range=border.slice(Math.max(0,r-2),r+3)
+      const left=Math.max(0,Math.min(...range.map(x=>x[0]))-.018)
+      const right=Math.min(1,Math.max(...range.map(x=>x[1]))+.018)
+      const round=Math.sqrt(4*v*(1-v))
+      for(let i=0;i<stride;i++){
+        const rear=i>front,theta=PI*(i-front)/back
+        const t=rear?.5+.235*cos(theta):i/front
+        const u=left+(right-left)*t,x=width*(u-.5),a=u*100
+        const dome=.211-1.82*x*x-1.49*y*y
+        let z=dome
+        if(rear){
+          // Keep the painted sideburn/hair colour behind the ear.
+          z-=(.095+.235*sin(theta))*round
+          const swatch=border[Math.min(r,Math.floor(rings*.35))]
+          uv.push(swatch[0]+(swatch[1]-swatch[0])*(.07+.08*sin(theta)),1-Math.min(v,.35))
+        }else uv.push(u,1-v)
+        const bell=(cx,cy,w,h)=>Math.exp(-(((a-cx)/w)**2+((b-cy)/h)**2))
+        const f=rear?0:Math.min(1,16*t*(1-t))
+        const orbit=bell(ex,ey,9,5)+bell(fx,fy,7,5)
+        const brow=bell(ex,ey-6,14,5)+bell(fx,fy-6,10,5)
+        const cheek=bell(ex-3,ey+10,15,9)+bell(fx,fy+10,10,9)
+        const lip=bell(mx,my,11,4),corner=bell(mx-11,my,6,7)+bell(mx+10,my,5,7)
+        const jaw=bell(mx-3,my+10,23,12)
+        if(anchors&&!rear){
+          const bridge=bell((nx*2+ex+fx)/4,(ey+fy+2*ny)/4,5,12)
+          const nose=bell(nx,ny,6,5)+.3*bell(nx-5,ny+1,8,3)
+          z+=f*(.014*brow-(glasses?-.008:.009)*orbit+.019*cheek+.027*bridge+
+            .044*nose+.012*lip-.006*corner+.025*jaw)
+        }
+        positions.push(x,y,z)
+        // Relative shape keys, with a fixed eye line for rigid frames.
+        const squint=glasses?0:f
+        tense.push(.002*squint*brow,-.009*squint*brow+.0038*squint*orbit+.002*f*cheek,
+          .004*f*cheek+.007*squint*brow)
+        const hinge=ease(b,my-3,my+6)*bell(mx,my+12,32,27)*f
+        drop.push(-.003*hinge,-.016*hinge+.003*squint*brow,-.008*hinge+.004*f*lip)
+        grin.push(.003*Math.sign(a-mx)*corner*f,.009*f*corner+.004*f*cheek,.005*f*cheek)
+        if(r){
+          const j=r*stride+i,k=r*stride+(i+1)%stride
+          indices.push(j-stride,j,k-stride,k-stride,j,k)
+        }
+      }
+    }
+    geo.setIndex(indices)
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
+    geo.computeVertexNormals()
+    if(anchors){
+      geo.morphTargetsRelative=true
+      geo.morphAttributes.position=[tense,drop,grin].map(d=>new THREE.Float32BufferAttribute(d,3))
+    }
+    head.updateMorphTargets()
+    head.visible=true
+    loaded(true)
+  }
+  function express({action,progress=0},time){
+    const weights=head.morphTargetInfluences
+    if(!weights)return
+    const u=clamp(progress)
+    const hit=action==='hit'?1-ease(u,.17,.94):action==='ko'?1:0
+    const strike=action==='special'||action==='kick'||action==='punch'?
+      ease(u,0,.23)*(1-ease(u,.43,.94)):0
+    const smile=action==='win'?ease(u,0,.4):action==='intro'?sin(PI*u):0
+    weights[0]=hit+.76*strike+(action==='block'?.52:0)
+    weights[1]=.53*hit+strike*(action==='special'?1:.5)+smile*(.4+.19*sin(time*11+seed))
+    weights[2]=smile
+  }
+  return {head,ready,express}
 }
 
 function buildTorso(parent,mat,kit){
@@ -354,10 +403,16 @@ function buildTorso(parent,mat,kit){
       // Long hair falls behind the collar and comes forward over the jacket.
       for(const s of [-1,1]){
         const shade=s<0?0x311919:0x221419
-        shape(shade,[[.53,.003,.002,shade,.196*s,-.017],
-          [.674,.069,.091,shade,.218*s,-.022],[.87,.108,.117,shade,.187*s,-.028],
-          [1.057,.105,.119,shade,.147*s,.005],[1.208,.083,.091,shade,.119*s,.024],
-          [1.266,.026,.037,shade,.117*s,.018]])
+        shape(shade,[[.56,.003,.002,shade,.17*s,-.017],
+          [.674,.061,.074,shade,.187*s,-.022],[.87,.091,.083,shade,.158*s,.01],
+          [1.057,.094,.079,shade,.126*s+.045,.05],[1.208,.072,.063,shade,.11*s+.073,.065],
+          [1.266,.026,.031,shade,.106*s+.08,.075]])
+        for(let j=0;j<4;j++){
+          const a=j*.012
+          cord(j===2?0x522e21:0x351d1a,.011,[
+            [.068+s*(.127+a),1.18,.076],[.05+s*(.18+a),1.051,.058],
+            [s*(.209+a),.928,.038],[s*(.215+a),.82-.015*j,.056]])
+        }
       }
       const lock=[[-.147,1.133,.098],[-.15,1.006,.154],[-.173,.89,.183],[-.149,.773,.236],[-.17,.648,.27],[-.134,.531,.264]]
       for(let i=0;i<5;i++){
@@ -492,7 +547,7 @@ function buildLeg(parent,mat,kit,side){
 
 function buildArm(parent,mat,kit,side){
   const {jay,skin,shadow,tank,sleeve,long,size,accent,detail,top}=kit
-  const nail=new THREE.Color(skin).lerp(new THREE.Color(0xffe2cc),.3)
+  const nail=new THREE.Color(skin).lerp(new THREE.Color(0xffdfce),.23)
   const upper=sculpt(parent,mat,(shape,oval,cord)=>{
     const biceps=[[.416,.132],[.527,.14],[.58,.139],[.71,.122],[.76,.115],[.803,.108]]
     if(!jay&&!tank){
@@ -511,65 +566,82 @@ function buildArm(parent,mat,kit,side){
   })
   const lower=sculpt(parent,mat,(shape,oval,cord)=>{
     if(long){
-      shape(sleeve,[[.17,.113],[.26,.132],[.331,.138],[.35,.132],[.502,.12],[.585,.128],[.624,.114],[.796,.095],[.873,.099],[.89,.088],[1.08,.079]])
+      shape(sleeve,[[.17,.113],[.26,.132],[.331,.138],[.35,.132],[.502,.12],[.585,.128],[.624,.114],[.796,.095],[.873,.099],[.89,.088],[1.071,.083],[1.084,.079],[1.088,.042]])
       if(detail==='varsity'){
         const trim=0x075239
         shape(trim,[[.79,.103],[.83,.106],[.859,.104,.104,white],[.888,.102,.102,trim],
           [.932,.098,.098,white],[.956,.097,.097,trim],[1.052,.09],[1.063,.078]])
       }else if(top==='track')shape(accent,[[.915,.092],[.955,.089]])
-    }else shape(skin,[[.185,.102],[.215,.113],[.36,.107],[.704,.081],[.957,.064],[1,.076]])
+    }else shape(skin,[[.185,.102],[.215,.113],[.36,.107],[.704,.081],[.957,.067],[1,.07],[1.016,.064],[1.02,.051]])
     if(jay||detail==='ink'){
       // Blackwork band and recessed diamond tattoo.
       shape(0x48363b,[[.436,.105],[.477,.103],[.495,.104,.104,skin],[.514,.104,.104,skin],[.521,.102],[.557,.099]])
       cord(0x48363b,.01,[[0,.196,side*.117],[-.058,.315,side*.095],[0,.49,side*.108],[.058,.315,side*.095],[0,.196,side*.117]])
       oval(0x48363b,0,.324,side*.109,.022,.061,.011,8,5)
     }
-    if(jay)shape(ink,[[.65,.093],[.676,.096,.096,jay?steel:gold],[.712,.096,.096,jay?steel:gold],[.721,.097],[.928,.094],[.97,.093,.093,jay?steel:gold],[1,.094]])
+    if(jay)shape(ink,[[.65,.093],[.676,.096,.096,steel],[.712,.096,.096,steel],[.721,.097],[.928,.094],[.97,.093,.093,steel],[1,.094],[1.01,.079]])
   })
-  // Keep the grip attached to the forearm during twists and counters.
+  // +X is the inside of either grip. The index and the thumb are on the
+  // same side, toward the fighter in guard and underneath a straight punch.
+  const scale=jay?1:.72+size*.32
   const fist=sculpt(parent,mat,(shape,oval,cord,rings)=>{
-    if(jay){
-      oval(black,0,-.008,0,.109,.107,.107)
-      for(let i=0;i<4;i++){
-        const z=i*.049-.073
-        oval(skin,.037,.055,z,.066,.068-.008*Math.abs(i-1),.026,9,5)
-        oval(ink,-.033,.054,z,.067,.074-.009*Math.abs(i-1),.029,9,5)
-        oval(steel,-.098,.057,z,.01,.016,.016,6,4)
-      }
-      oval(skin,.085,.012,side*.036,.041,.068,.044)
-      oval(black,.068,-.028,side*.064,.051,.069,.049)
-    }else{
-      // A single surface across the back and knuckles, with folded fingertips
-      // on the inside of the grip. Local +X faces the other hand.
-      const profile=[[-.135,.063,.064],[-.079,.067,.067],[-.037,.073,.083],
-        [.012,.081,.094],[.067,.079,.099],[.092,.07,.097],[.107,.058,.09],
-        [.113,.036,.078],[.116,.001,.001]]
-      const rounded=v=>Math.sign(v)*Math.pow(Math.abs(v),.69)
-      rings(36,profile.length,skin,(j,a)=>{
-        const [y,w,d]=profile[j], z=rounded(cos(a))*d
-        const knuckle=ease(y,.058,.115)
-        const ridge=cos((z-.023)*PI/.023)
-        return [rounded(sin(a))*w,y+knuckle*(.088*side*z+.005*ridge),z,skin,.97+.03*ridge*knuckle]
+    const glove=jay?black:skin
+    const wrist=size/scale
+    const profile=[[-.11/scale,.048*wrist,.048*wrist,0],[-.082/scale,.068*wrist,.068*wrist,0],
+      [-.05/scale,.07*wrist,.073*wrist,0],[-.029,.066,.078,-.003],
+      [.013,.062,.09,-.012],[.048,.059,.092,-.016],[.076,.052,.088,-.018],
+      [.094,.04,.082,-.017],[.101,.027,.075,-.019],[.105,0,0,-.018]]
+    const rounded=v=>Math.sign(v)*Math.pow(Math.abs(v),.68)
+    rings(32,profile.length,glove,(j,a)=>{
+      const [y,w,d,center]=profile[j]
+      // Match the circular forearm at the wrist before broadening the palm.
+      const contour=v=>v+(rounded(v)-v)*ease(y,-.048,.016)
+      const z=contour(cos(a))*d
+      const weight=ease(y,-.03,.09),ridge=cos((z-.023)*PI/.023)
+      const length=weight*(.002*ridge-.026*ease(side*z,.004,.095))
+      return [center+contour(sin(a))*(w+.002*weight*ridge),y+length,z,glove,1+.038*weight*ridge]
+    })
+    // Sweep each finger from the back of the hand over the knuckle, then
+    // curl it inward. The little finger sits lower and wraps more tightly.
+    const finger=[[-.045,.026,.015],[-.044,.064,.028],[-.039,.085,.031],
+      [-.025,.097,.029],[.004,.097,.026],[.035,.093,.026],[.051,.086,.027],
+      [.06,.072,.026],[.061,.05,.024],[.055,.029,.023],[.039,.02,.02],[.016,.023,.013]]
+    for(let k=0;k<4;k++){
+      const z=(k*.045-.0675)*side,lift=[-.004,0,-.01,-.022][k],size=1-k*.034
+      rings(12,finger.length,skin,(j,a)=>{
+        const [x,y,r]=finger[j]
+        const [x0,y0]=finger[Math.max(0,j-1)],[x1,y1]=finger[Math.min(j+1,finger.length-1)]
+        const t=rounded(sin(a))*size*r/Math.hypot(x1-x0,y1-y0)
+        return [x*size+t*(y1-y0),y+lift-t*(x1-x0),z+rounded(cos(a))*.025*size,
+          jay&&j<5?ink:skin,1-.24*Math.pow(cos(a),6)-.18*ease(j,8,11)]
       })
-      for(let i=0;i<4;i++){
-        const z=side*(.069-i*.046)
-        oval(skin,.051,.081+side*z*.08,z,.031,.028,.023,10,7)
-      }
-      const crease=new THREE.Color(skin).multiplyScalar(.55)
-      for(const z of [-.046,0,.046]){
-        cord(crease,.0023,[[.025,.112,z],[.059,.105,z],[.074,.084,z],[.079,.062,z],[.081,.042,z]],5)
-      }
-      // The thumb starts at the side of the palm, and crosses below the knuckles.
-      oval(skin,.043,-.021,side*.057,.044,.067,.039,16,9)
-      cord(skin,.029,[[.056,-.033,side*.072],[.083,.004,side*.069],[.091,.022,side*.042],[.091,.034,-side*.01]],14)
-      oval(skin,.091,.034,-side*.01,.029,.029,.026,14,9)
-      oval(nail,.117,.036,-side*.01,.004,.016,.014,10,6)
+      if(jay)oval(steel,-.073,.065+lift,z,.008,.011,.011,8,5)
     }
+    // The thumb rises from the heel of the palm, wraps around the index
+    // finger and rests across the curled middle finger below its knuckle.
+    const thumb=[[.014,-.046,-.026,.016],[.026,-.033,-.046,.031],[.046,-.014,-.067,.04],
+      [.064,.004,-.071,.035],[.082,.02,-.06,.031],[.093,.032,-.039,.029],
+      [.094,.04,-.015,.027],[.093,.043,.005,.026],[.092,.044,.017,.021],
+      [.09,.044,.025,.012],[.089,.044,.028,0]]
+    let normal=V(1,0,0),tangent
+    rings(14,thumb.length,glove,(j,a,i)=>{
+      if(i===0){
+        const prev=thumb[Math.max(0,j-1)],next=thumb[Math.min(thumb.length-1,j+1)]
+        const dir=V(next[0]-prev[0],next[1]-prev[1],side*(next[2]-prev[2])).normalize()
+        tangent=dir.clone().cross(normal).normalize()
+        normal=tangent.clone().cross(dir)
+      }
+      const [x,y,z,r]=thumb[j]
+      const p=V(x,y,side*z).addScaledVector(normal,r*cos(a)).addScaledVector(tangent,r*sin(a))
+      return [p.x,p.y,p.z,jay&&j<4?black:skin]
+    })
+    oval(nail,.117,.043,-side*.003,.0038,.015,.017,12,7)
+    if(jay)shape(ink,[[-.105,.075],[-.079,.085],[-.069,.085],[-.047,.072]])
   })
   if(!jay) {
     upper.scale.set(size,1,size)
     lower.scale.set(size,1,size)
-    fist.scale.setScalar(.72+size*.32)
+    fist.scale.setScalar(scale)
   }
   return {upper,lower,fist}
 }
@@ -654,9 +726,9 @@ export function createFighter(id) {
   if(pocket)root.scale.setScalar(.35)
   else root.scale.y=height
   const mat=stageMaterial({vertexColors:true,roughness:.68})
-  const print=buildTorso(torso,mat,kit)
+  const {print,fit}=buildTorso(torso,mat,kit)
   const pelvis=buildHips(rig,mat,kit)
-  const {head,ready}=face(rig,kit)
+  const {head,ready,express}=face(rig,kit)
   const knee=luis?[.111,.121,.115,.103,.101,.098,.095,.096,.101,.106,.096]:
     [.13,.142,.144,.135,.133,.13,.129,.131,.136,.141,.132].map(r=>r*(jay?1:hips*.909))
   const elbow=long?[.124,.129,.128,.117,.115,.113,.114,.117,.12,.125,.119]:
@@ -673,12 +745,14 @@ export function createFighter(id) {
   const rear=[0,.18,.095,.138,.021,.072][style]
   const stance=[0,.059,-.057,-.038,.062,.014][style]
   function update(p,time=0){
+    express?.(p,time)
     const a=p.action,u=clamp(p.progress||0)
     const arc=(start,peak,hold,end)=>ease(u,start,peak)*(1-ease(u,hold,end))
     const walking=a==='walk', run=a==='dash'
     const air=clamp(Math.max(0,p.y||0)*6)
     const guard=+(a==='block')
-    const punch=a==='punch'?arc(.117,.318,.39,.87):0
+    const track=strikeTrack(a,u)
+    const punch=a==='punch'?.73*(track?.extension||0)+.27*arc(.117,.318,.39,.87):0
     const kind=jay||luis?null:p.kind
     const impact=kind&&p.duration&&p.impact?p.impact/p.duration:.38
     const roundhouse=pocket&&a==='special'
@@ -694,7 +768,7 @@ export function createFighter(id) {
     const hit=a==='hit'?arc(-.042,.13,.27,1):0
     const launched=hit*air
     const dizzy=p.stunnedBy?sin(u*PI)*sin(u*PI*5):0
-    const fall=a==='ko'?ease(u,0,.73):0
+    const fall=a==='ko'?(p.slammed?1:ease(u,0,.73)):0
     const win=a==='win'?ease(u,0,.45):0
     const entering=a==='intro'?1-ease(u,.68,.95):0
     const salute=entering*arc(0,.24,.52,.74)
@@ -704,9 +778,15 @@ export function createFighter(id) {
     const bob=time*(jay?4.4:luis?6.45:4.4+seed%17*.13)+(jay?1.2:0)
     const breath=sin(bob)*(jay?.025:.045)*(1-fall)
     const loose=clamp(1-reach-guard-hit-wind-win-fall-run-chamber-salute)
-    const shift=.105*leap-.08*brace+.14*reach-.092*wind-.15*hit-.12*chamber+.11*run
-    const h=(jay?1.115:luis?1.23:1.14)-.146*leap-.12*scoop+.058*wave+breath-.16*guard-.077*wind-.113*run-.085*air-.033*reach+
+    const grip=grapplePose(p)
+    let shift=.105*leap-.08*brace+.14*reach-.092*wind-.15*hit-.12*chamber+.11*run
+    let h=(jay?1.115:luis?1.23:1.14)-.146*leap-.12*scoop+.058*wave+breath-.16*guard-.077*wind-.113*run-.085*air-.033*reach+
       .046*win+.038*motion*Math.abs(cos(stride))
+    if(grip){
+      shift+=(grip.shift-shift)*grip.weight
+      h+=(grip.h-h)*grip.weight
+    }
+    if(track)h+=track.lift
     const hip=V(shift,h,0)
     rig.scale.x=print.repeat.x=p.dir||1
     print.offset.x=p.dir<0?1:0
@@ -717,12 +797,23 @@ export function createFighter(id) {
     const rebound=a==='ko'?arc(.71,.79,.79,.93)*.059:0
     rig.position.set((p.dir||1)*(fall*.93+(roundhouse?.4*kick:0)),floorGap*fall+.13*sin(fall*PI)+rebound,0)
     torso.position.copy(hip)
-    const tilt=-.119-.245*leap+.15*wave+.12*draw-.12*reach+.115*wind+.38*hit+.26*chamber+.27*kick-.13*guard-.30*run+.096*taunt+.095*win-.074*air+.25*fall
-    const turn=(jay?.58:.68)-loose*rear+.24*draw+.45*wave-.41*reach+.27*wind-.13*chamber+.25*guard-.3*win-.17*salute+.51*fall
+    let tilt=-.119-.245*leap+.15*wave+.12*draw-.12*reach+.115*wind+.38*hit+.26*chamber+.27*kick-.13*guard-.30*run+.096*taunt+.095*win-.074*air+.25*fall
+    let turn=(jay?.58:.68)-loose*rear+.24*draw+.45*wave-.41*reach+.27*wind-.13*chamber+.25*guard-.3*win-.17*salute+.51*fall
+    if(grip){
+      tilt+=(grip.tilt-tilt)*grip.weight
+      turn+=(grip.turn-turn)*grip.weight
+      const {roll,depth}=grip, dir=p.dir||1
+      rig.rotation.z+=dir*roll
+      rig.position.x+=dir*(shift*(1-cos(roll))+h*sin(roll))
+      rig.position.y+=h*(1-cos(roll))-shift*sin(roll)
+      rig.position.z+=depth
+    }
+    if(track)turn+=.38*(.358*punch-track.swivel)
     torso.rotation.set(.023,turn+(roundhouse?.57*sin(pivot):0)+dizzy*.31,tilt+launched*.42+dizzy*.21,'ZXY')
     const local=(x,y,z)=>V(x,y,z).applyQuaternion(torso.quaternion).add(hip)
     pelvis.position.copy(hip)
     pelvis.rotation.set(0,.5-.21*reach+(roundhouse?.92*sin(pivot):0),.06*chamber-.055*reach)
+    fit(pelvis)
     head.position.copy(local(.084+.03*guard,1.174-.035*guard+.036*salute,.07))
     head.position.x-=fall*.132
     head.position.z+=.023
@@ -749,11 +840,18 @@ export function createFighter(id) {
         ankle.x+=.154*chamber+1.02*kick
         ankle.y+=.716*chamber+.723*kick
         ankle.z+=.21*kick
+        if(a==='kick'&&track)ankle.lerp(V(track.x,track.y+(luis?.14:0),track.z),track.weight)
+        if(p.spike)ankle.lerp(V(1.46,.49,-.04),kick)
         if(roundhouse){
           ankle.x-=.36*chamber*(1-kick)
           ankle.y-=.51*kick
           ankle.z+=.8*chamber*sin(pivot+.7)
         }
+      }
+      if(grip){
+        const target=V(...grip.ankles[+near])
+        if(luis)target.y+=.14
+        ankle.lerp(target,grip.weight)
       }
       if(launched)ankle.lerp(V(near?.69:1.18,near?.24:.8,.28*side),launched)
       if(fall)ankle.lerp(V(.18-floorGap,near?.044:.26,.34*side),fall)
@@ -778,6 +876,10 @@ export function createFighter(id) {
           (jay?.895:1.014)+bounce+.19*guard-.117*wind-.21*run,.357)
       if(!near){
         wrist.lerp(V(cast?1.255:1.336,cast?1.815:2.015,-.048),reach)
+        if(a==='punch'&&track){
+          wrist.y+=track.y
+          wrist.z+=track.z
+        }
         wrist.lerp(local(.501,.79,.387),chamber)
       }
       if(loose){
@@ -832,6 +934,7 @@ export function createFighter(id) {
         const tap=.087*(1+cos(u*PI*16))
         wrist.lerp(local(near?.065-tap:.335+tap,.913+.038*cos(u*PI*16),near?.492:.36),salute)
       }
+      if(grip)wrist.lerp(V(...grip.wrists[+near]),grip.weight)
       const elbow=joint(shoulder,wrist,V(-.57,-1,side*.35),.476,.481)
       if(fall)elbow.lerp(V(.153-floorGap,near?1.49:1.62,.55*side),fall)
       if(!near)elbow.lerp(shoulder.clone().lerp(wrist,.52),.95*reach)
@@ -842,7 +945,7 @@ export function createFighter(id) {
       limb.bendElbow(upper,lower)
       fist.position.copy(wrist)
       fist.quaternion.setFromUnitVectors(up,aim)
-      fist.rotateY(jay?side*.37:side*(1.17+.36*reach))
+      fist.rotateY(side*(jay?.37:1.17)*(near?1:1-.93*reach))
     }
   }
   update({dir:1,action:'idle',progress:0,y:0},0)
@@ -850,6 +953,7 @@ export function createFighter(id) {
     const materials=new Set()
     root.traverse(node=>{
       if(node.geometry)node.geometry.dispose()
+      node.skeleton?.dispose()
       if(node.material)materials.add(node.material)
     })
     for(const material of materials){

@@ -1,6 +1,9 @@
 // Shared by the server and the instant local match. One step is 1/60 second.
 // Keep all state (including buffered inputs and the CPU's RNG) JSON-safe.
+import {GRIP,positionThrow} from './grapple.js'
+
 const LEFT=1, RIGHT=2, JUMP=4, GUARD=8, PUNCH=16, KICK=32, SPECIAL=64
+const THROW=PUNCH|KICK
 const INTRO=180, BETWEEN=165, ROUND=90*60, LIMIT=5, GAP=.91
 const moves={
   punch:{duration:22, impact:7, reach:1.45, damage:10, stun:14, push:1.9, stop:4},
@@ -122,8 +125,8 @@ function player({id,kind,moveName},seat,wins=0){
     id,kind,moveName,impact,reach,seat,wins,x:seat?2:-2,y:0,dir:seat?-1:1,vx:0,vy:0,hp:250,energy:50,
     action:'intro',progress:0,frame:0,duration:INTRO,combo:0,comboTime:0,
     jumps:0,boost:0,immune:0,perfect:0,guardCooldown:0,dashCooldown:0,
-    held:0,pending:0,buffer:0,jumpBuffer:0,lastTap:0,tapWindow:0,dash:0,
-    landed:false,link:false,pull:0,stunnedBy:null
+    held:0,pending:0,buffer:0,jumpBuffer:0,lastTap:0,tapWindow:0,dash:0,chord:0,button:0,
+    landed:false,link:false,pull:0,stunnedBy:null,rebound:false,spike:false
   }
 }
 
@@ -140,8 +143,8 @@ export function createDuel({roster,first='jay',second,cpu=true,difficulty='norma
   }
 }
 
-function emit(s,type,p,x=p.x,y=p.y,move=p.action,damage=0){
-  s.events.push({id:++s.serial,type,age:0,x,y,seat:p.seat,target:1-p.seat,dir:p.dir,
+function emit(s,type,p,x=p.x,y=p.y,move=p.action,damage=0,dir=p.dir){
+  s.events.push({id:++s.serial,type,age:0,x,y,seat:p.seat,target:1-p.seat,dir,
     move,damage,combo:p.combo})
 }
 
@@ -150,6 +153,8 @@ function pose(p,action,duration=0){
   p.frame=p.progress=0
   p.duration=duration
   p.landed=p.link=false
+  p.rebound=false
+  p.spike=false
   p.stunnedBy=null
 }
 
@@ -165,6 +170,12 @@ function bot(s){
   s.think=skill.wait+Math.floor(random(s)*skill.wait*.6)
   const d=Math.abs(q.x-p.x), toward=p.x<q.x?RIGHT:LEFT
   const canSpecial=p.energy>=40&&p.kind!=='counter'
+  if(p.action==='thrown')return s.plan=p.frame<GRIP.escape&&random(s)<skill.guard?THROW:0
+  if(p.action==='throw'||p.action==='grab')return s.plan=0
+  if(q.action==='grab'&&q.frame<GRIP.catch&&d<=GRIP.reach&&random(s)<skill.guard)return s.plan=JUMP
+  if(!p.duration&&!p.y&&!q.y&&q.action==='block'&&random(s)<skill.focus){
+    return s.plan=d<=GRIP.reach?THROW:toward
+  }
   if(p.landed&&random(s)<skill.focus){
     if(p.action==='punch')return s.plan=KICK
     if(p.action==='kick'&&canSpecial&&d<=p.reach+.5)return s.plan=SPECIAL
@@ -189,9 +200,16 @@ function bot(s){
 function read(p,mask){
   const down=mask&~p.held
   p.held=mask
+  const buttons=down&THROW
+  const paired=(buttons|(p.chord?p.button:0))===THROW
+  if(p.chord)p.chord--
   if(down&JUMP)p.jumpBuffer=7
   if(down&(PUNCH|KICK|SPECIAL)){
-    p.pending=down&SPECIAL?SPECIAL:down&KICK?KICK:PUNCH
+    // Immediate normals. The opposite edge within three ticks converts only
+    // the opening frames into a grab, never a confirmed punch -> kick link.
+    p.pending=down&SPECIAL?SPECIAL:paired?THROW:buttons
+    p.chord=paired||down&SPECIAL?0:3
+    p.button=buttons
     p.buffer=8
   }
   if(down&GUARD&&p.guardCooldown===0&&p.y===0&&p.duration===0){
@@ -214,12 +232,18 @@ function startAttack(s,p,button,link){
   const move=button===SPECIAL?'special':button===KICK?'kick':'punch'
   pose(p,move,move==='special'?signature(p).duration:moves[move].duration)
   p.link=link
+  p.spike=link&&move==='kick'&&p.y>.25&&(p.held&GUARD)!==0
   p.buffer=p.pending=0
   if(move==='special'){
     meter(p,-40)
     if(s.cinematics&&!s.cinematic)s.cinematic={seat:p.seat,age:0}
   }
   emit(s,move,p,p.x,p.y+(p.id==='joe-rogan'?.51:1.55))
+}
+
+function startGrab(p){
+  pose(p,'grab',GRIP.miss)
+  p.buffer=p.pending=p.perfect=0
 }
 
 function advance(s,p,opponentX,opponentCombo){
@@ -240,12 +264,15 @@ function advance(s,p,opponentX,opponentCombo){
   }
   const air=p.y>0||p.vy>0
   const queued=p.buffer?p.pending:0
-  const cancel=p.landed&&p.frame<=technique(p).impact+9&&
+  if(queued===THROW&&!air&&!p.link&&p.frame<=3&&(p.action==='punch'||p.action==='kick'))startGrab(p)
+  const cancel=p.landed&&!p.spike&&p.frame<=technique(p).impact+9&&
     ((p.action==='punch'&&queued===KICK)||(p.action==='kick'&&queued===SPECIAL&&p.energy>=40))
   if(cancel)startAttack(s,p,queued,true)
   if(!p.duration){
-    const button=queued||(p.held&KICK)||(p.held&PUNCH)
-    if((p.held&GUARD)&&!air)pose(p,'block')
+    const held=p.held&THROW
+    const button=queued===THROW?KICK:queued||(held===THROW?0:held)
+    if(queued===THROW&&!air)startGrab(p)
+    else if((p.held&GUARD)&&!air)pose(p,'block')
     else if(button&&(button!==SPECIAL||p.energy>=40))startAttack(s,p,button,false)
     else if(p.dash&&!air){
       pose(p,'dash',10)
@@ -273,8 +300,16 @@ function advance(s,p,opponentX,opponentCombo){
       p.vx=p.dir*Math.min(remaining,move.travel/(move.impact-4))*60
     }
     if(p.action==='special'&&p.kind==='slam'&&air&&p.frame>=move.impact-8)p.vy=Math.min(p.vy,-13)
-  }else p.vx=p.action==='block'?0:axis*(p.boost?6:speed)
+  }else p.vx=p.action==='block'||p.action==='grab'?0:axis*(p.boost?6:speed)
   p.x=clamp(p.x+p.vx/60,-LIMIT,LIMIT)
+  // A heavy special can bounce a rival back off the end of the sidewalk.
+  // Do this only once, with no bonus damage or extension of hit stun.
+  if(p.rebound&&Math.abs(p.x)===LIMIT&&p.x*p.vx>0){
+    p.rebound=false
+    p.vx=-Math.sign(p.x)*4.6
+    p.vy=Math.max(p.vy,3.45)
+    emit(s,'rebound',p,p.x,p.y+(p.id==='joe-rogan'?.53:1.32),'special')
+  }
   if(air){
     p.vy-=24/60
     p.y=Math.max(0,p.y+p.vy/60)
@@ -295,6 +330,76 @@ function separate(a,b){
   const mid=clamp((a.x+b.x)/2,-LIMIT+GAP/2,LIMIT-GAP/2)
   left.x=mid-GAP/2
   right.x=mid+GAP/2
+}
+
+function release(p){
+  p.pending=p.buffer=p.jumpBuffer=p.dash=p.tapWindow=p.perfect=p.chord=0
+  p.vx=p.vy=p.boost=p.pull=p.jumps=p.combo=p.comboTime=0
+  p.guardCooldown=p.dashCooldown=0
+  delete p.gripX
+  delete p.gripGap
+  delete p.smallTarget
+}
+
+function breakGrip(s,p,q){
+  for(const target of [p,q]){
+    release(target)
+    pose(target,'hit',13)
+    target.vx=-target.dir*5.2
+    target.immune=14
+  }
+  separate(p,q)
+  s.freeze=5
+  emit(s,'tech',q,(p.x+q.x)/2,1.34,'throw')
+}
+
+// Resolve strikes first. A jab can stuff the reach, a jump clears it,
+// and neither a side switch nor a fresh grab can extend hitstun.
+function catchOpponent(s,p,q){
+  if(p.action!=='grab'||p.frame!==GRIP.catch||q.y||q.immune||q.action==='hit')return
+  const distance=(q.x-p.x)*p.dir
+  if(distance<=0||distance>GRIP.reach)return
+  if(q.action==='special'&&q.kind==='counter'&&q.frame<q.impact){
+    return resolve(s,{p,q,action:'grab'})
+  }
+  q.dir=-p.dir
+  if(q.action==='grab'&&q.frame<=GRIP.catch)return breakGrip(s,p,q)
+  const {chord,button}=q
+  release(p)
+  release(q)
+  // A defender's first button may have arrived just before the catch.
+  q.chord=chord
+  q.button=button
+  pose(p,'throw',GRIP.end)
+  pose(q,'thrown',GRIP.end)
+  p.gripX=p.x
+  p.gripGap=distance
+  p.smallTarget=q.id==='joe-rogan'
+  emit(s,'grab',p,(p.x+q.x)/2,p.smallTarget||p.id==='joe-rogan'?.67:1.56,'throw')
+}
+
+function tickThrow(s,p,q){
+  if(p.frame<GRIP.escape&&q.pending===THROW)return breakGrip(s,p,q)
+  q.frame=++p.frame
+  p.progress=q.progress=p.frame/GRIP.end
+  positionThrow(p,q,LIMIT)
+  if(p.frame===GRIP.slam){
+    const damage=Math.min(q.hp,24)
+    q.hp-=damage
+    q.slammed=!q.hp
+    p.combo=1
+    meter(p,14)
+    meter(q,7)
+    emit(s,'hit',p,q.x,.32,'throw',damage,-p.dir)
+    s.freeze=9
+  }
+  if(p.frame===GRIP.end){
+    for(const target of [p,q]){
+      release(target)
+      pose(target,'idle')
+      target.dir*=-1
+    }
+  }
 }
 
 function contact(p,q){
@@ -355,9 +460,17 @@ function resolve(s,{p,q,move,action,second,pull}){
   pose(q,'hit',pull?38:move.stun)
   if(action==='special'&&p.kind==='stun')q.stunnedBy=p.id
   q.pull=pull?16:0
+  q.rebound=action==='special'&&!pull&&move.push>=6&&q.hp>0
   q.vx=p.dir*move.push
   if(second||move===moves.jay&&!pull||action==='kick'&&q.y>0)q.vy=3.6
   if(move.lift)q.vy=move.lift
+  // Hold down while linking the air kick to trade a special cancel for a
+  // hard knockdown. No ground bounce to restart the same launcher.
+  if(action==='kick'&&p.spike&&q.y>0){
+    q.vy=-12
+    q.vx=p.dir*6.2
+    emit(s,'spike',p,x,y,action)
+  }
   // A confirmed punch -> kick link can launch both players. A miss, block,
   // unlinked kick or aerial hit cannot restart the launch.
   if(action==='kick'&&p.link&&p.action===action&&(p.held&JUMP)&&p.y===0&&q.y===0&&q.hp){
@@ -442,6 +555,14 @@ export function stepDuel(s,inputs=[]){
   read(a,inputs[0]&127)
   read(b,s.cpu?(s.freeze?s.plan:bot(s)):inputs[1]&127)
   if(s.freeze){s.freeze--;return}
+  // Keep one clock for the paired animation. A catch earned on the final
+  // live tick still reaches its impact, even when the defender breaks late.
+  const owner=a.action==='throw'?a:b.action==='throw'?b:null
+  if(owner){
+    tickThrow(s,owner,owner===a?b:a)
+    if(!a.hp||!b.hp)finish(s)
+    return
+  }
   // Read the pre-step positions for both fighters, especially on a cross-up.
   const ax=a.x,combo=a.combo
   advance(s,a,b.x,b.combo)
@@ -450,10 +571,13 @@ export function stepDuel(s,inputs=[]){
   const first=contact(a,b),second=contact(b,a)
   if(first)resolve(s,first)
   if(second)resolve(s,second)
+  catchOpponent(s,a,b)
+  catchOpponent(s,b,a)
   // A hit on the first wind-up frame can interrupt the cast before the cut.
   if(s.cinematic&&s.players[s.cinematic.seat].action!=='special')s.cinematic=null
   if(a.perfect)a.perfect--
   if(b.perfect)b.perfect--
+  if(a.action==='throw'||b.action==='throw')return
   s.seconds=Math.ceil(--s.clock/60)
   if(!a.hp||!b.hp||!s.clock)finish(s)
 }

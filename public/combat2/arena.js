@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import {createFighter} from './rig.js'
 import {createSpecials} from './specials.js'
+import {createStreet} from './street.js'
 
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x))
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -10,6 +11,7 @@ const PI=Math.PI
 // Keep the horizon steady while the camera tracks the fight along the Strip.
 function club(scene,map){
   const uniforms={art:{value:map},size:{value:new T.Vector2()},pan:{value:0},
+    curb:{value:.29},roar:{value:0},feet:{value:new T.Vector4()},traffic:{value:0},
     zoom:{value:1},clock:{value:0},flash:{value:0},night:{value:0},strike:{value:new T.Vector2()},sweep:{value:0}}
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,
@@ -18,14 +20,13 @@ function club(scene,map){
     fragmentShader:`varying vec2 screen;
       uniform sampler2D art; uniform float pan,zoom,clock,flash,night;
       uniform vec2 size,strike;
-      uniform float sweep;
+      uniform float sweep,traffic,roar,curb;
       void main(){
         vec2 p=screen;
         p.x=(p.x-.5)*min(size.x/size.y/2.4*1.13,.925)/zoom+.5+pan;
-        // Same magnification across both axes for the people along the curb.
-        // Compress the roofline alone to keep the marquee inside the frame.
-        p.y=(p.y-.29)*1.13/zoom+.225+.17*smoothstep(.50,.81,screen.y);
-        p.y-=.085*smoothstep(.84,1.,screen.y);
+        // Match the curb to the 3D street. Ease into the sky at the top
+        // of the shot so the marquee clears the players' health bars.
+        p.y=(p.y-curb)*.83/(1.-curb)+.225-.055*smoothstep(.88,1.,screen.y);
         vec2 d=p-.5;
         vec3 rgb=texture2D(art,p).rgb;
         float pulse=sin(clock*4.)*.04+.93;
@@ -39,12 +40,18 @@ function club(scene,map){
         vec2 phone=(p-vec2(.593,.405))*vec2(2.4,1.);
         float pop=exp(-55.*length(lens))*pow(max(0.,cos(clock*1.24-2.)),160.);
         pop+=exp(-65.*length(phone))*pow(max(0.,cos(clock*1.71-4.)),160.);
+        pop+=roar*(exp(-46.*length(lens))*pow(max(0.,sin(clock*21.)),6.)
+          +exp(-40.*length(phone))*pow(max(0.,cos(clock*29.)),6.));
         rgb+=vec3(.56,.78,1.)*pop;
         vec2 neon=(p-vec2(.74,.487))*vec2(2.4,1.);
         vec2 sign=(p-vec2(.337,.837))*vec2(2.4,1.);
         rgb+=vec3(1.,.015,.14)*.27*exp(-14.*length(neon))*(.96+.04*sin(15.*clock));
         rgb+=vec3(1.,.49,.11)*.19*exp(-9.*length(sign));
-        rgb+=vec3(.035,.19,.48)*exp(-35.*abs(p.y-.245))*sweep;
+        float beam=exp(-5.*abs(screen.x-traffic)-22.*abs(p.y-.27));
+        rgb+=vec3(.28,.59,1.)*beam*sweep;
+        float tail=exp(-6.*abs(screen.x-traffic+.38)-70.*abs(p.y-.295));
+        rgb+=vec3(1.,.014,.028)*tail*sweep;
+        rgb*=1.-.63*smoothstep(.88,1.,screen.y);
         rgb*=1.-night*.77;
         vec2 contact=(screen-strike)*vec2(size.x/size.y,1.);
         rgb+=flash*vec3(.92,.38,.09)*exp(-5.*length(contact));
@@ -82,21 +89,32 @@ function street(scene,uniforms){
     uniforms,transparent:true,depthWrite:false,
     vertexShader:`varying vec3 world;
       void main(){vec4 pos=modelMatrix*vec4(position,1.);world=pos.xyz;gl_Position=projectionMatrix*viewMatrix*pos;}`,
-    fragmentShader:`uniform vec2 size,strike;uniform sampler2D art;uniform float pan,clock,night,flash,zoom,sweep; varying vec3 world;
+    fragmentShader:`uniform vec2 size,strike;uniform sampler2D art;uniform float pan,night,flash,zoom,sweep,traffic,curb;
+    uniform vec4 feet; varying vec3 world;
     float hash(vec2 p){return fract(sin(dot(p,vec2(37.32,45.17)))*4297.52);}
+    float shade(vec2 pos,float ripple){
+      float z=world.z-pos.y*2.;
+      float x=abs(world.x-pos.x+ripple*.18);
+      float legs=1.-smoothstep(.12,.39,abs(x-.41));
+      return mix(legs,1.-smoothstep(.27,.77,x),smoothstep(.05,2.,z))
+        *smoothstep(-.26,.42,z)*(1.-smoothstep(1.8,5.,z));
+    }
     void main(){
       vec2 q=gl_FragCoord.xy/size;
       float x=(q.x-.5)*min(size.x/size.y/2.4*1.13,.925)/zoom+.5+pan;
       float grit=hash(floor(world.xz*65.));
       float streak=hash(floor(world.xz*vec2(7.,84.)));
-      float y=clamp((world.z+2.)*.045+.075,.01,.24);
+      float y=.23*(1.-exp(-.21*max(0.,world.z+3.4)));
       vec3 road=texture2D(art,vec2(x+world.x*.006, .24-y)).rgb;
       vec3 reflection=texture2D(art,vec2(x+.014*(streak-.5),.28+y*1.7)).rgb;
       vec3 color=road*.67+reflection*(.06+.21*grit)*streak+vec3(.008,.009,.017)*grit;
       color+=vec3(.94,.27,.031)*flash*exp(-13.*abs(strike.x-q.x))*(.08+.6*streak);
-      color+=vec3(.025,.12,.27)*sweep*(.06+grit*.35);
-      color+=vec3(.05,.044,.03)*(1.-smoothstep(.035,.049,abs(world.z-1.42)))*grit;
-      gl_FragColor=vec4(color*(1.-.55*night)+flash*.2,smoothstep(-3.7,-1.,world.z)*(1.-smoothstep(.17,.24,q.y)));
+      color+=vec3(.24,.48,.92)*sweep*exp(-7.*abs(q.x-traffic+.048*(streak-.5)))*(.08+grit*.59);
+      color+=vec3(.78,.023,.043)*sweep*exp(-11.*abs(q.x-traffic+.38+.09*(streak-.5)))*grit*.47;
+      color*=1.-.79*max(shade(feet.xy,streak-.5),shade(feet.zw,grit-.5));
+      float gold=abs(mod(world.x+1.075,2.15)-1.075+.12*(streak-.5));
+      color+=vec3(.49,.25,.06)*grit*exp(-18.*gold-2.*abs(world.z+2.19));
+      gl_FragColor=vec4(color*(1.-.55*night)+flash*.2,1.-smoothstep(curb-.087,curb,q.y));
       #include <colorspace_fragment>
     }`
   }))
@@ -104,6 +122,7 @@ function street(scene,uniforms){
   ground.position.y=-.014
   ground.renderOrder=-3
   scene.add(ground)
+  return ground
 }
 
 export async function setupArena(canvas){
@@ -113,7 +132,8 @@ export async function setupArena(canvas){
   let rigs=[],pair='',generation=0
   texture.colorSpace=T.SRGBColorSpace
   const uniforms=club(scene,texture)
-  street(scene,uniforms)
+  const road=street(scene,uniforms)
+  const streetView=createStreet(scene,camera)
   scene.add(new T.HemisphereLight(0xfff3e0,0x7760af,1.55))
   function light(color,intensity,x,y,z){
     const l=new T.DirectionalLight(color,intensity)
@@ -135,7 +155,7 @@ export async function setupArena(canvas){
   dust.setAttribute('position',new T.Float32BufferAttribute(motes.flat(),3))
   const specks=new T.Points(dust,new T.PointsMaterial({color:0xffc888,opacity:.54,transparent:true,depthWrite:false,size:.041}))
   scene.add(specks)
-  let cx=0, cy=1.56, height=4.8, last=0, w=0, h=0
+  let cx=0, cy=1.56, height=4.8, last=0, w=0, h=0, orbit=0, cut=false
   function draw(state,time){
     const width=canvas.clientWidth, view=canvas.clientHeight
     if(!width||!view)return
@@ -159,7 +179,7 @@ export async function setupArena(canvas){
     const motion=!reduced.matches
     const dt=clamp(time-last,0,.08)
     last=time
-    const hit=state.events.findLast(e=>['hit','ko','parry'].includes(e.type)&&e.age<14)
+    const hit=state.events.findLast(e=>['hit','ko','parry','tech'].includes(e.type)&&e.age<14)
     const force=hit?Math.pow(1-hit.age/14,2)*(hit.move==='punch'?.58:1):0
     const superMove=state.players.find(p=>p.action==='special')
     const charge=superMove?Math.sin(Math.min(1,superMove.progress*1.65)*PI):0
@@ -184,38 +204,63 @@ export async function setupArena(canvas){
       framing=3.83
       if(tiny(state.players[state.winner])){framing=1.85;targetY=.61}
     }
+    const grapple=motion&&state.players.find(p=>p.action==='throw')
+    const spin=grapple?Math.sin(PI*grapple.progress):0
+    if(grapple){
+      framing=Math.max(3.85+rise*1.02,(distance+2.72)/camera.aspect)
+      targetY=1.39+rise*.55
+    }
     const star=motion&&state.cinematic&&state.players[state.cinematic.seat]
+    road.visible=!star
     const beat=star?state.cinematic.age/32:0
     if(star){
       // A cut to the performer's side of the street leaves space for the title.
-      framing=2.2-.36*beat
+      framing=2.52-.37*beat
       focus=star.x+star.dir*Math.min(1.15,framing*camera.aspect*.22)
       if(tiny(star)){framing=1.12-.14*beat;focus=star.x+star.dir*Math.min(.46,framing*camera.aspect*.24)}
     }
-    const jumpCut=star||state.phase==='intro'&&(state.age<6||state.age>=64&&state.age<69)
+    // Isolate the performer in the cut-in. A nearby rival would otherwise
+    // cover their face. Cut straight back to the full stage on the release.
+    rigs.forEach((rig,i)=>{
+      const onCamera=!star||star.seat===i
+      rig.root.visible=onCamera&&rig.root.visible
+      shadows[i].visible=onCamera
+    })
+    const jumpCut=star||cut||state.phase==='intro'&&(state.age<6||state.age>=64&&state.age<69)
+    cut=!!star
     const follow=jumpCut?1:1-Math.exp(-dt*11)
     cx+=(focus-cx)*follow
     height+=(framing-height)*(framing>height?Math.max(follow,.45):follow)
     cy+=(targetY-cy)*Math.max(.35,follow)
     if(star)cy=(tiny(star)?.58:1.83)+star.y
     const shake=motion?force*.052:0
-    const heavy=hit?.move==='special'||hit?.type==='ko'
+    const heavy=hit?.move==='special'||hit?.move==='throw'||hit?.type==='ko'
     const frame=height*(motion?1-(heavy?.112:.035)*force-.048*charge:1)
     camera.fov=2*Math.atan(frame/26)*180/PI
-    camera.position.set(cx+shake*Math.sin(time*136)+(star?star.dir*(1.4-beat):0),cy+(star?-.5:1.65)+shake*Math.cos(time*112),13)
+    const arc=grapple?grapple.dir*spin*(2.3-5.1*grapple.progress):charge*(superMove?.dir||0)*1.23
+    orbit=motion?orbit+(arc-orbit)*follow:0
+    const track=star?star.dir*(2.1-1.79*beat):orbit
+    camera.position.set(cx+shake*Math.sin(time*136)+track,cy+(star?-.62:1.65-spin*1.08)+shake*Math.cos(time*112),13)
     camera.lookAt(cx,cy,0)
     if(motion&&heavy)camera.rotateZ(force*.021*(hit.dir||1))
+    if(star)camera.rotateZ(.044*star.dir*(1-beat))
+    if(grapple)camera.rotateZ(.038*spin*grapple.dir)
     camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    uniforms.curb.value=star?.22:clamp(.5+.5*point.set(cx,0,-3.63).project(camera).y,.14,.39)
+    uniforms.feet.value.set(a.x,a.y,b.x,b.y)
+    uniforms.roar.value=streetView(state,time,motion,star,frame,cx,distance)
     if(hit){
-      camera.updateMatrixWorld()
       point.set(hit.x,hit.y,0).project(camera)
       uniforms.strike.value.set(.5+.5*point.x,.5+.5*point.y)
     }
-    uniforms.pan.value=clamp(.062+cx*.019,-.099,.099)
+    uniforms.pan.value=clamp(.062+cx*.019-track*.037,-.099,.099)
     uniforms.zoom.value=Math.max(1.16,1.22-(frame-4.4)*.04)
-    const sweep=motion?Math.pow(.5+.5*Math.sin(time*.84),6):0
+    const traffic=(time%8)*.68-.48
+    const sweep=motion?clamp(2.5-2.2*Math.abs(traffic-.69),0,1):0
+    uniforms.traffic.value=traffic
     uniforms.sweep.value=sweep
-    uniforms.night.value=star?.93:charge*.64
+    uniforms.night.value=star?1.17:charge*.64+spin*.42
     uniforms.flash.value=motion?force*(heavy?.86:.45):0
     key.intensity=star?1.36:1.86
     blue.intensity=3+1.46*sweep+charge*2

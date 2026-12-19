@@ -30,6 +30,34 @@ function showToast(text){
   $('toast').hidden=false
   notice=setTimeout(()=>$('toast').hidden=true,3200)
 }
+let bill, billJob=0, live=false
+try{live=localStorage.getItem('combat.bill')==='live'}catch{}
+function stills(){
+  billJob++
+  bill?.clear()
+}
+function unavailable(){
+  live=false
+  stills()
+  $('live').setAttribute('aria-pressed','false')
+  showToast('Live fighters require WebGL 2. Showing illustrations.')
+}
+async function lineUp(){
+  $('live').setAttribute('aria-pressed',String(live))
+  if(!live||loading||$('select').hidden)return stills()
+  const job=++billJob
+  try{
+    const {makeBill}=await import('./bill.js')
+    if(job!==billJob)return
+    bill??=makeBill($('lineup'),unavailable)
+    await bill.show([first,mode==='online'?null:second])
+  }catch{if(job===billJob)unavailable()}
+}
+$('live').onclick=()=>{
+  live=!live
+  try{localStorage.setItem('combat.bill',live?'live':'art')}catch{}
+  lineUp()
+}
 function pick(){
   for(const el of $$('[data-mode]'))el.setAttribute('aria-pressed',String(mode===el.dataset.mode))
   rivals.forEach((el,i)=>{
@@ -82,6 +110,7 @@ function pick(){
   $('join').hidden=mode!=='online'
   $('local').hidden=mode!=='local'
   $('start').firstChild.nodeValue=mode==='online'?'Host room ':'Fight '
+  lineUp()
 }
 function unlock(){
   try {
@@ -145,7 +174,7 @@ function sound(s){
   const intro=s.phase==='intro'
   effects.update({code:run,phase:intro?'fight':s.phase,intro:intro?(180-s.age)/60:0,time:s.seconds,
     draw:s.winner===-1,players:s.players.map(p=>({...p,x:640+p.x*95,y:600-p.y*100,fighter:p.id,action:p.action==='punch'?'attack':p.action})),
-    effects:s.events.map(e=>({kind:e.type==='parry'?'perfect':e.type,owner:e.id,x:640+e.x*95,progress:e.age/45,strike:e.move}))},
+    effects:s.events.map(e=>({kind:e.type==='parry'||e.type==='tech'?'perfect':e.type==='grab'?'block':e.type,owner:e.id,x:640+e.x*95,progress:e.age/45,strike:e.move}))},
     null,id=>cast.get(id))
 }
 
@@ -163,6 +192,8 @@ function bindings(){
     label.append(k,' '+action)
     guide.push(label)
   })
+  const row=tbody.insertRow()
+  for(const value of ['Throw / Escape',keys[4]+' + '+keys[5],keys[11]+' + '+keys[12],'X + RB'])row.insertCell().textContent=value
   $('guide').replaceChildren(...guide)
 }
 bindings()
@@ -170,6 +201,7 @@ fetch('/api/auth/get-session',{cache:'no-store'}).then(r=>r.json()).then(session
   if(session?.user?.keyboard){applyKeys(session.user.keyboard);bindings()}
 }).catch(()=>{})
 function selectFighter(f){
+  stills()
   if(editing)second=f.id
   else first=f.id
   $('cast').close()
@@ -264,6 +296,7 @@ function menu(){
   $('prompt').close()
   $('select').hidden=false
   $('arena').hidden=true
+  lineUp()
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
   if(audio)music.scene(null)
   if(!watching)history.replaceState(null,'','/combat2')
@@ -292,6 +325,7 @@ async function play(code='',preview=null){
   unlock()
   if(preview===null){voice(first);voice('versus');if(mode!=='online')voice(second)}
   loading=true
+  stills()
   const attempt=++run
   dialog('The Comedy Store','Loading the stage and both fighters…',[['Cancel',menu]])
   try {
@@ -438,13 +472,13 @@ function render(){
   const bill=$('bill')
   bill.hidden=s.phase!=='intro'||s.round!==1||s.age>=146
   if(!bill.hidden)bill.dataset.focus=s.age<64?'left':s.age<120?'right':'both'
-  const strike=s.events.findLast(e=>e.type==='hit'&&e.age<32&&(e.combo>1||e.move==='special'))
+  const strike=s.events.findLast(e=>e.type==='hit'&&e.age<32&&(e.combo>1||e.move==='special'||e.move==='throw'))
   const combo=$('combo')
   combo.hidden=!strike||!!scene||s.phase!=='fight'
   if(!combo.hidden){
     combo.dataset.side=strike.seat
     txt(combo.firstElementChild,strike.combo>1?strike.combo+' HITS':strike.damage+' DMG')
-    txt(combo.lastElementChild,strike.combo>1?strike.damage+' DAMAGE':strike.damage>=35?'HEAVY HIT':'SPECIAL')
+    txt(combo.lastElementChild,strike.combo>1?strike.damage+' DAMAGE':strike.move==='throw'?'SLAM':strike.damage>=35?'HEAVY HIT':'SPECIAL')
     if(combo.dataset.event!==String(strike.id)){
       combo.dataset.event=strike.id
       if(!matchMedia('(prefers-reduced-motion:reduce)').matches)
@@ -464,6 +498,7 @@ function render(){
         ['Rematch',rematch],['Fighter select',menu]])
     }
   }
+  if(s.phase==='fight'&&s.events.some(e=>e.type==='tech'&&e.age<22))banner='Escape!'
   if(!bill.hidden)banner=names[s.players[0].id]+' versus '+names[s.players[1].id]
   $('big').hidden=!bill.hidden
   if(scene)banner=''

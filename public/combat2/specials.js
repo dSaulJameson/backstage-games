@@ -434,6 +434,31 @@ function effects(fx,e,players){
     fx.ring(x,y,-.46,.72+u,.72+u,.05*(1-u),tint,1-u,u*3,PI*1.54)
     return
   }
+  if(type==='spike'){
+    const u=clamp(age/16),d=e.dir
+    for(let i=-1;i<=1;i++){
+      const px=x+d*(u*.44+i*.19),py=y-u*2.1
+      fx.line(px,py,px-d*.46,py+1.36,z,.052*(1-u),0,i?gold:ivory,1-u,0)
+    }
+    return
+  }
+  if(type==='grab'||type==='tech'||type==='rebound'||type==='hit'&&e.move==='throw'){
+    const slam=type==='hit',catching=type==='grab',escape=type==='tech'
+    const u=age/(catching?12:slam?27:19)
+    if(u>=1)return
+    const fade=(1-u)**2, radius=catching?.48-.26*u:.26+Math.sqrt(u)*(slam?1.84:.83)
+    const c=escape?ice:gold
+    for(const side of [-1,1]){
+      const origin=slam?.105:y
+      fx.ring(x,origin,z,radius,slam?.14*radius:radius,.047*fade,c,fade,side*PI*.5+u*3,PI*.87)
+      if(!catching)for(let i=0;i<8;i++){
+        const t=i*.13+u*2.3, dx=side*t*(slam?.89:.42)
+        const h=origin+sin(PI*u)*(.24+.5*sin(i*3.7)**2)
+        fx.line(x+dx,h,x+dx*1.25,h+.18*cos(i),z,.032*fade,0,ivory,fade)
+      }
+    }
+    if(!slam)return
+  }
   const guard=type==='block'||type==='parry'
   if(!guard&&type!=='hit'&&type!=='ko')return
   const power=e.move==='special',fatal=type==='ko'
