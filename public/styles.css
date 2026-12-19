@@ -127,7 +127,7 @@ nav button { background: #18171e }
   height: clamp(182px, 21vw, 324px);
   position: relative;
   overflow: hidden;
-  background: linear-gradient(0deg,#0c07186e,transparent 24%), #0b090a url('/banner.webp') center 44% / cover no-repeat;
+  background: linear-gradient(0deg,#0c07186e,transparent 24%), #0b090a url('./banner.webp') center 44% / cover no-repeat;
   border-bottom: 3px solid;
   border-image: linear-gradient(90deg,#ea253f 0 43%,#ffbf40 49% 51%,#3abdfa 57%) 1;
   box-shadow: 0 4px 0 #07070a, 0 10px 32px #0007;
@@ -478,7 +478,7 @@ input::placeholder { color: #9693a1 }
 #lobby .roomHead {
   border-bottom: 3px solid;
   border-image: linear-gradient(100deg,var(--red),#ffca35 45%,#48c3ff) 1;
-  background: linear-gradient(100deg,#17111fe6,#13121dd4 30%,#0e0b1440 70%,#11101d77), url('/banner.webp') center 44% / cover;
+  background: linear-gradient(100deg,#17111fe6,#13121dd4 30%,#0e0b1440 70%,#11101d77), url('./banner.webp') center 44% / cover;
   padding: clamp(12px,2.2vw,26px);
 }
 #lobby .roomHead h2 { text-shadow: 2px 3px #bb1a3b,4px 6px #090411 }

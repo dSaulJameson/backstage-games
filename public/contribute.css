@@ -2,7 +2,7 @@ main{max-width:1050px;padding:clamp(18px,4vw,46px) 0 60px}
 main a{color:var(--gold);text-decoration:underline;text-underline-offset:4px}
 main a:focus-visible{outline:3px solid white;outline-offset:4px}
 .invite{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(115deg,#141126 44%,#542664 70%,#eb3945);border:1px solid #554367;border-radius:12px;padding:clamp(24px,4vw,50px)}
-.invite:before{content:"";position:absolute;inset:0 0 0 58%;z-index:-1;background:url(/cards/josie-marcellino.webp) center 6% / 86% auto no-repeat;transform:scaleX(-1)}
+.invite:before{content:"";position:absolute;inset:0 0 0 58%;z-index:-1;background:url(./cards/josie-marcellino.webp) center 6% / 86% auto no-repeat;transform:scaleX(-1)}
 .invite h1{font-size:clamp(42px,6.3vw,80px);transform:skew(-6deg)}
 .invite p{max-width:55%;margin:16px 0 24px}
 main p{line-height:1.35;color:#e6dfef}

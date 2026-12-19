@@ -57,7 +57,7 @@ linear-gradient(104deg,#0a1231,#071e47 69.4%,#eeb953 69.5%,#521441 69.8%,#df2a4d
 #picker #search{font-size:17px;margin:12px 0;flex-shrink:0}
 #faces{grid-auto-rows:max-content;overflow-y:auto;min-height:85px;padding:5px;overscroll-behavior:contain}
 #faces button{min-width:0;position:relative;padding:0;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;background:#121327;border-radius:4px;border:2px solid #38344a;font-size:clamp(14px,1.65vw,19px);line-height:1.1;padding-bottom:5px}
-#faces img{background:linear-gradient(139deg,#195d8b,#17172a 86%)}
+#faces img{aspect-ratio:1 / 1.12;object-fit:contain;object-position:center bottom;padding-top:4%;background:linear-gradient(139deg,#195d8b,#17172a 86%)}
 #faces button:nth-child(3n+2) img{background:linear-gradient(139deg,#852752,#17172a 86%)}
 #faces button:nth-child(3n+3) img{background:linear-gradient(139deg,#6950b4,#17172a 86%)}
 #faces button:is([aria-pressed=true],:hover){border-color:var(--gold);color:var(--gold)}

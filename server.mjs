@@ -67,12 +67,12 @@ async function serve(req, res, assetPrefix) {
         html = html.replace('<!-- shared dialogs -->', () => dialogs);
       }
       if (assetPrefix) {
-        html = html.replace(/\b(src|href)="\/([\w./-]+\.(?:js|css))"/g, '$1="/' + assetPrefix + '$2"');
+        html = html.replace(/\b(src|href)="\/([\w./-]+\.(?:js|css|webp))"/g, '$1="/' + assetPrefix + '$2"');
       }
       data = Buffer.from(html);
     }
     const script = versioned && /\.(js|css)$/.test(path);
-    if (script || /^music\/[a-z0-9-]+\.[a-f0-9]{12}\.mp3$/.test(path)) {
+    if (versioned || /^music\/[a-z0-9-]+\.[a-f0-9]{12}\.mp3$/.test(path)) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
     if (data.length > 1024 && /\.(html|css|js|svg|json)$/.test(path)) {

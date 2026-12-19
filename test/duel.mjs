@@ -3,10 +3,24 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createDuel,stepDuel} from '../public/combat2/duel.js'
 import {grapplePose,GRIP} from '../public/combat2/grapple.js'
+import {performanceFor} from '../public/combat2/motion.js'
 
 const roster=JSON.parse(readFileSync(new URL('../roster.json',import.meta.url)))
 const LEFT=1, RIGHT=2, JUMP=4, BLOCK=8, PUNCH=16, KICK=32, SPECIAL=64
 const THROW=PUNCH|KICK
+test('guard motion varies by fighter and leaves contact poses locked',()=>{
+  const poses=new Set()
+  for(const [seed,f] of roster.entries()){
+    const sample=performanceFor({id:f.id,seed})
+    const idle=sample(.2,1,0,0,0,0,0)
+    assert.ok(Object.values(idle).every(Number.isFinite))
+    poses.add(JSON.stringify(idle))
+    assert.notDeepEqual(sample(.58,1,0,0,0,0,0),idle)
+    assert.deepEqual(sample(.2,1,0,0,0,0,0),idle)
+    for(const t of [0,.21,3.5])assert.ok(Object.values(sample(t,0,0,0,.4,0,0)).every(v=>v===0))
+  }
+  assert.equal(poses.size,roster.length)
+})
 function advance(s,ticks,a=0,b=0){
   for(let n=0;n<ticks;n++)stepDuel(s,[a,b])
 }

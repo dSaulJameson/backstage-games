@@ -1,3 +1,4 @@
+import {art,loadRoster} from '../art.js'
 import {catalog} from './catalog.js'
 import {Session,supports} from './session.js'
 import {graphics,draw,still,preload,preloadPoses,previewCast,previewFighters,audioToggle,music,playEvents} from './presentation.js'
@@ -7,7 +8,7 @@ import {keyboard,keyLabel} from '../keyboard.js'
 import {pending} from './home.js'
 import {features,label} from './covers.js'
 const $=id=>document.getElementById(id)
-const roster=await (await fetch('/roster.json')).json()
+const roster=await loadRoster()
 const byId=new Map(roster.map(f=>[f.id,f]))
 const gfx=graphics($('field'),roster)
 let saved
@@ -232,7 +233,7 @@ function previewGame(item){
     return
   }
   const preview=new Image()
-  preview.src='/previews/'+item.id+'.webp'
+  preview.src=art('/previews/'+item.id+'.webp')
   preview.alt=''
   $('shot').replaceChildren(preview)
   if(!wide.matches)return

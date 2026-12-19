@@ -44,6 +44,11 @@ try{
   await p.waitForFunction(()=>document.querySelector('#pair img').src.includes('big-jay-oakerson'))
   await p.click('#pickCast')
   assert.equal(await p.locator('#faces button').count(),roster.length)
+  const release='/build/'+'c'.repeat(40)
+  // Unversioned URLs can return several different generations of cached art.
+  const cards=await p.locator('#faces img').evaluateAll(images=>images.map(im=>new URL(im.src).pathname))
+  assert.deepEqual(cards,roster.map(f=>release+f.card))
+  assert((await p.locator('#pickDetail img').getAttribute('src')).startsWith(release+'/cards/'))
   assert(await p.locator('#faces button').first().evaluate(el=>el.clientHeight>92&&el.scrollHeight<=el.clientHeight+1))
   await p.fill('#search','butter knuckles')
   await p.click('#faces button')

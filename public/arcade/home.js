@@ -1,3 +1,4 @@
+import {art} from '../art.js'
 // First paint for the arcade library. It draws the posters from small
 // pregenerated thumbnails (scripts/check-home.mjs --build) so the homepage is
 // visible and clickable before the game engine, roster and portraits arrive.
@@ -16,7 +17,7 @@ function picture(src,eager){
   const im=new Image()
   im.alt='';im.decoding='async'
   if(!eager){im.loading='lazy';im.fetchPriority='low'}
-  im.src=src
+  im.src=art(src)
   return im
 }
 function render(){

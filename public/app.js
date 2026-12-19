@@ -1,3 +1,4 @@
+import {loadRoster} from './art.js'
 import { music, mixEffects } from './music.js'
 import { createEffects } from './sfx.js'
 import { render } from './arena.js'
@@ -727,9 +728,7 @@ function frame(now) {
 }
 
 async function boot() {
-  const response = await fetch('/roster.json')
-  if (!response.ok) throw new Error('Roster unavailable')
-  roster = await response.json()
+  roster = await loadRoster()
   rotateBill(roster, f=>inspect(f,roster,selectFighter))
   const choice = byId(new URLSearchParams(location.search).get('fighter')) || roster[0]
   fillGrid($('#cards'), choice.id, selectFighter)

@@ -38,7 +38,9 @@ try{
         render.setSize(w,h)
       }
       const pose=([action,progress,t=.1,y=0])=>{
-        rig.update({action,progress,dir:1,y,kind:f.move.kind,duration:40,impact:10},t)
+        // Sample one complete stride even for skaters with a slower cadence.
+        const stridePhase=action==='walk'?progress*2*Math.PI:undefined
+        rig.update({action,progress,dir:1,y,kind:f.move.kind,duration:40,impact:10,stridePhase},t)
         // A misplaced color in a cross-section can project geometry across the stage.
         const bounds=new T.Box3().setFromObject(rig.root,true)
         const extent=bounds.getSize(new T.Vector3())

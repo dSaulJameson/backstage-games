@@ -1,3 +1,4 @@
+import {art} from '../art.js'
 import {drawFighterPreview,loadPortrait,paintFighter,paintEffect,fighterLook,powerUp,speedLines} from '../arena.js'
 import {drawStage,stageImage} from '../stages.js'
 import {tracks} from '../tracks.js'
@@ -37,7 +38,7 @@ export function preloadPoses(roster){
   return Promise.all(roster.map(f=>{
     if(!sheets.has(f.id)){
       const image=new Image()
-      image.src='/poses/'+f.id+'.webp'
+      image.src=art('/poses/'+f.id+'.webp')
       sheets.set(f.id,image)
     }
     return sheets.get(f.id).decode().catch(()=>{})

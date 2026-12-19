@@ -1,5 +1,7 @@
+import {art} from '../art.js'
 import {costume} from '../costumes.js'
 import {grapplePose} from './grapple.js'
+import {performanceFor} from './motion.js'
 import {fitShirt,strikeTrack} from './wardrobe.js'
 import {features} from './sculpt-features.js'
 import {anatomy} from './anatomy.js'
@@ -349,7 +351,7 @@ function face(parent,kit) {
   const [ex,ey,fx,fy,nx,ny,mx,my,glasses]=anchors||[47,47,71,47,61,61,61,73]
   let loaded
   const ready=new Promise(resolve=>{loaded=resolve})
-  const map=new THREE.TextureLoader().load('/fighters/'+id+'.webp',build,undefined,()=>loaded(false))
+  const map=new THREE.TextureLoader().load(art('/fighters/'+id+'.webp'),build,undefined,()=>loaded(false))
   map.colorSpace=THREE.SRGBColorSpace
   const mat=new THREE.MeshStandardMaterial({map,emissiveMap:map,color:0xc7c7c7,emissive:0xa9a9a9,
     alphaTest:.4,roughness:.82})
@@ -362,7 +364,7 @@ function face(parent,kit) {
     const height=.569,width=jay?.45:luis?.473:height*image.width/image.height
     // Follow each portrait's silhouette from the jaw to the crown. Keep the
     // projected UVs fixed on the front and wrap the temples around the skull.
-    const rings=60,front=52,back=16,stride=front+back
+    const rings=60,front=52,back=16,stride=front+back+2
     const canvas=document.createElement('canvas')
     canvas.width=128;canvas.height=rings+1
     const ctx=canvas.getContext('2d')
@@ -374,7 +376,10 @@ function face(parent,kit) {
       while(h>l&&pixels[(128*r+h)*4+3]<80)h--
       return h>l?[l/128,(h+1)/128]:[.5,.5]
     })
-    const positions=[],uv=[],indices=[],tense=[],drop=[],grin=[]
+    const positions=[],uv=[],indices=[],tense=[],drop=[],grin=[],lid=[]
+    // A three-quarter portrait peaks at the nose, not the middle of the cutout:
+    // lean the skull toward it so the near temple and ear fall away in profile.
+    const lean=anchors?Math.max(-.05,Math.min(.05,.42*width*(nx/100-.5))):0
     for(let r=0;r<=rings;r++){
       const v=r/rings,y=height*(.5-v),b=100*v
       const range=border.slice(Math.max(0,r-2),r+3)
@@ -382,14 +387,20 @@ function face(parent,kit) {
       const right=Math.min(1,Math.max(...range.map(x=>x[1]))+.018)
       const round=Math.sqrt(4*v*(1-v))
       for(let i=0;i<stride;i++){
-        const rear=i>front,theta=PI*(i-front)/back
-        const t=rear?.5+.235*cos(theta):i/front
+        // Each side of the shell starts on a seam vertex that shares the
+        // portrait's edge position but samples the hair swatch, so no quad
+        // ever stretches the painted face across the side of the head.
+        const rear=i>front,seam=i===front+1||i===stride-1
+        const theta=seam?(i===stride-1?PI:0):PI*(i-front-1)/back
+        const hem=1-.4*ease(v,.76,1)
+        const t=seam?+(theta===0):rear?.5+.235*hem*cos(theta):i/front
         const u=left+(right-left)*t,x=width*(u-.5),a=u*100
-        const dome=.211-1.82*x*x-1.49*y*y
+        const dome=.211-1.82*(x-lean)*(x-lean)+1.82*lean*lean-1.49*y*y
         let z=dome
         if(rear){
-          // Keep the painted sideburn/hair colour behind the ear.
-          z-=(.095+.235*sin(theta))*round
+          // Keep the painted sideburn/hair colour behind the ear, with a
+          // fuller crown that tucks in toward the nape.
+          if(!seam)z-=(.095+.235*sin(theta))*round*(1.1-.28*ease(v,.42,.95))
           const swatch=border[Math.min(r,Math.floor(rings*.35))]
           uv.push(swatch[0]+(swatch[1]-swatch[0])*(.07+.08*sin(theta)),1-Math.min(v,.35))
         }else uv.push(u,1-v)
@@ -403,8 +414,12 @@ function face(parent,kit) {
         if(anchors&&!rear){
           const bridge=bell((nx*2+ex+fx)/4,(ey+fy+2*ny)/4,5,12)
           const nose=bell(nx,ny,6,5)+.3*bell(nx-5,ny+1,8,3)
+          const temple=bell(ex-15,ey-1,7,15),inner=bell((ex+nx)/2,ey+1,3.5,4)
+          const crease=bell(mx,my+5,9,2.2),chin=bell(mx,my+10,8,4.5)
+          const wing=bell(nx-7,ny+1,3,3)
           z+=f*(.014*brow-(glasses?-.008:.009)*orbit+.019*cheek+.027*bridge+
-            .044*nose+.012*lip-.006*corner+.025*jaw)
+            .044*nose+.012*lip-.006*corner+.025*jaw-
+            .013*temple-(glasses?0:.005)*inner-.005*crease+.009*chin-.004*wing)
         }
         positions.push(x,y,z)
         // Relative shape keys, with a fixed eye line for rigid frames.
@@ -413,9 +428,18 @@ function face(parent,kit) {
           .004*f*cheek+.007*squint*brow)
         const hinge=ease(b,my-3,my+6)*bell(mx,my+12,32,27)*f
         drop.push(-.003*hinge,-.016*hinge+.003*squint*brow,-.008*hinge+.004*f*lip)
-        grin.push(.003*Math.sign(a-mx)*corner*f,.009*f*corner+.004*f*cheek,.005*f*cheek)
-        if(r){
-          const j=r*stride+i,k=r*stride+(i+1)%stride
+        grin.push(.003*Math.sign(a-mx)*corner*f,.009*f*corner+.004*f*cheek+.003*squint*brow,
+          .005*f*cheek)
+        // Upper lids slide over the painted eye: skin above the lash line
+        // travels to the lower lid while brow and cheek stay put.
+        const shut=(cx,cy,w)=>{
+          const d=b-cy
+          return Math.exp(-(((a-cx)/w)**2))*(d<-1.7?clamp((d+6.5)/4.8):clamp((1.5-d)/3.2))
+        }
+        const lash=squint*(shut(ex,ey,5.5)+shut(fx,fy,4.5))
+        lid.push(0,-.0182*lash,-.002*lash)
+        if(r&&i<stride-1&&i!==front){
+          const j=r*stride+i,k=j+1
           indices.push(j-stride,j,k-stride,k-stride,j,k)
         }
       }
@@ -426,7 +450,7 @@ function face(parent,kit) {
     geo.computeVertexNormals()
     if(anchors){
       geo.morphTargetsRelative=true
-      geo.morphAttributes.position=[tense,drop,grin].map(d=>new THREE.Float32BufferAttribute(d,3))
+      geo.morphAttributes.position=[tense,drop,grin,lid].map(d=>new THREE.Float32BufferAttribute(d,3))
     }
     head.updateMorphTargets()
     head.visible=true
@@ -443,6 +467,11 @@ function face(parent,kit) {
     weights[0]=hit+.76*strike+(action==='block'?.52:0)
     weights[1]=.53*hit+strike*(action==='special'?1:.5)+smile*(.4+.19*sin(time*11+seed))
     weights[2]=smile
+    // Eyes: a wince when struck, narrowed under effort, creased by a grin,
+    // shut when out cold, and an occasional blink the rest of the time.
+    const beat=(time*.31+seed*.137)%1
+    const blink=beat>.955&&action!=='win'?sin(PI*(beat-.955)/.045):0
+    weights[3]=action==='ko'?1:Math.max(blink,.66*hit,.3*strike,.24*smile,action==='block'?.22:0)
   }
   return {head,ready,express}
 }
@@ -793,6 +822,7 @@ export function createFighter(id) {
   const lead=[0,.11,.058,.071,.083,.039][style]
   const rear=[0,.18,.095,.138,.021,.072][style]
   const stance=[0,.059,-.057,-.038,.062,.014][style]
+  const perform=performanceFor(kit)
   function update(p,time=0){
     express?.(p,time)
     const a=p.action,u=clamp(p.progress||0)
@@ -822,15 +852,20 @@ export function createFighter(id) {
     const entering=a==='intro'?1-ease(u,.68,.95):0
     const salute=entering*arc(0,.24,.52,.74)
     const taunt=salute*(jay?1:.56)
-    const stride=time*(luis?(run?10:6.5):run?21:11)+(jay?.5:luis?2.4:seed%6)
+    const stride=p.stridePhase??(time*(luis?(run?10:6.5):run?21:11)+(jay?.5:luis?2.4:seed%6))
     const motion=(walking||run)&&air<.1 ? 1 : 0
     const bob=time*(jay?4.4:luis?6.45:4.4+seed%17*.13)+(jay?1.2:0)
     const breath=sin(bob)*(jay?.025:.045)*(1-fall)
     const loose=clamp(1-reach-guard-hit-wind-win-fall-run-chamber-salute)
     const grip=grapplePose(p)
+    const free=loose*(1-air)*(1-motion)*(1-(grip?.weight||0))
+    const stepSwing=motion*sin(stride)*Math.sign(p.vx*p.dir||1)
+    const act=perform(time,free,stepSwing,hit,u,win,salute)
     let shift=.105*leap-.08*brace+.14*reach-.092*wind-.15*hit-.12*chamber+.11*run
     let h=(jay?1.115:luis?1.23:1.14)-.146*leap-.12*scoop+.058*wave+breath-.16*guard-.077*wind-.113*run-.085*air-.033*reach+
       .046*win+.038*motion*Math.abs(cos(stride))
+    shift+=act.shift
+    h-=act.dip
     if(grip){
       shift+=(grip.shift-shift)*grip.weight
       h+=(grip.h-h)*grip.weight
@@ -848,6 +883,8 @@ export function createFighter(id) {
     torso.position.copy(hip)
     let tilt=-.119-.245*leap+.15*wave+.12*draw-.12*reach+.115*wind+.38*hit+.26*chamber+.27*kick-.13*guard-.30*run+.096*taunt+.095*win-.074*air+.25*fall
     let turn=(jay?.58:.68)-loose*rear+.24*draw+.45*wave-.41*reach+.27*wind-.13*chamber+.25*guard-.3*win-.17*salute+.51*fall
+    tilt+=act.tilt
+    turn+=act.turn
     if(grip){
       tilt+=(grip.tilt-tilt)*grip.weight
       turn+=(grip.turn-turn)*grip.weight
@@ -861,18 +898,18 @@ export function createFighter(id) {
     torso.rotation.set(.023,turn+(roundhouse?.57*sin(pivot):0)+dizzy*.31,tilt+launched*.42+dizzy*.21,'ZXY')
     const local=(x,y,z)=>V(x,y,z).applyQuaternion(torso.quaternion).add(hip)
     pelvis.position.copy(hip)
-    pelvis.rotation.set(0,.5-.21*reach+(roundhouse?.92*sin(pivot):0),.06*chamber-.055*reach)
+    pelvis.rotation.set(0,.5-.21*reach+act.hipTurn+(roundhouse?.92*sin(pivot):0),.06*chamber-.055*reach)
     fit(pelvis)
     head.position.copy(local(.084+.03*guard,1.174-.035*guard+.036*salute,.07))
     head.position.x-=fall*.132
     head.position.z+=.023
-    head.rotation.set(-.038+.07*guard,.05+sin(bob*.6)*.03-.082*wind,
-      -.095+tilt*.44+.24*hit-.12*guard+.07*taunt-.064*wind+.017*sin(bob)+fall*.19+dizzy*.34+launched*.42)
+    head.rotation.set(-.038+.07*guard,.05+sin(bob*.6)*.03-.082*wind+act.yaw,
+      -.095+tilt*.44+.24*hit-.12*guard+.07*taunt-.064*wind+.017*sin(bob)+fall*.19+dizzy*.34+launched*.42+act.chin)
     for(const limb of limbs){
       const {side,thigh,shin,shoe,upper,lower,fist}=limb
       const near=side===1
       const legBase=V(shift-side*(jay?.138:.11*hips),h-.019,side*(jay?.163:.144*hips))
-      const step=motion*sin(stride)*side*Math.sign(p.vx*p.dir||1)
+      const step=stepSwing*side
       const lift=motion*Math.max(0,cos(stride)*side)
       const ankle=V(
         -side*(jay?.435:.445+loose*stance+.102*brace+.075*leap)+step*(run?.55:.377)+air*(near?.13:-.1),
@@ -918,10 +955,10 @@ export function createFighter(id) {
       const shoulder=local(-side*(jay?.382:.301*width),.779+(!near?.047*reach:0),.044)
       const bounce=sin(bob+.9*side)*.027
       const wrist=near ?
-        local(.06+guard*.16-reach*.21-wind*.13-chamber*.29-.11*run+step*.16,
+        local(.06+guard*.16-reach*.21-wind*.13-chamber*.29-.11*run-step*.10,
           (jay?.755:.85)+bounce+guard*.24-reach*.18-chamber*.26-.067*run,
           jay?.515:.431*width) :
-        local(.504+.029*sin(bob)-.17*guard-.26*wind+.076*air+step*.174,
+        local(.504+.029*sin(bob)-.17*guard-.26*wind+.076*air-step*.105,
           (jay?.895:1.014)+bounce+.19*guard-.117*wind-.21*run,.357)
       if(!near){
         wrist.lerp(V(cast?1.255:1.336,cast?1.815:2.015,-.048),reach)
@@ -932,8 +969,8 @@ export function createFighter(id) {
         wrist.lerp(local(.501,.79,.387),chamber)
       }
       if(loose){
-        wrist.x+=loose*(near?-lead:lead)
-        wrist.y-=loose*(near?rear:lead*.5)
+        wrist.x+=loose*(near?-lead:lead)+(near?act.rearX:act.leadX)
+        wrist.y+=(near?act.rearY:act.leadY)-loose*(near?rear:lead*.5)
       }
       if(cast){
         const handY=1.37+1.05*ease(u,impact,impact+.26)
@@ -973,7 +1010,7 @@ export function createFighter(id) {
       if(launched)wrist.lerp(local(near?-.72:.926,near?1.36:.49,.21),launched)
       if(dizzy)wrist.y-=Math.abs(dizzy)*.42
       if(fall)wrist.lerp(V(.19-floorGap,near?1.08:1.31,.64*side),fall)
-      wrist.lerp(local(near?-.587:.602,1.535+.074*sin(bob),.027),win)
+      wrist.lerp(local(near?-.587:.602,1.535+.074*sin(bob)-act.pump*(near?.28:.065),.027),win)
       if(jay) wrist.lerp(local(near?-.595:.614,1.117+.09*cos(u*PI*8),.31),taunt)
       else if(!luis&&seed%3!==0){
         if(seed%3===1)wrist.lerp(local(near?-.548:.617,near?.116:1.268,.23),salute)

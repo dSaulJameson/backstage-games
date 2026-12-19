@@ -30,7 +30,7 @@ try{
   await p.waitForSelector('#features .duel')
   assert.equal(await p.locator('#features a[href^="/combat"]').count(),1)
   const extra=await p.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname)
-    .filter(s=>/^\/(fighters|stages|combat2)\//.test(s)))
+    .filter(s=>/^\/(?:build\/[0-9a-f]{40}\/)?(fighters|stages|combat2)\//.test(s)))
   assert.deepEqual(extra,[],'Library should not load arenas or match assets')
   await p.click('#features .duel')
   await p.waitForSelector('#choices')
@@ -41,6 +41,7 @@ try{
     const hero=p.locator('.rival[data-id="'+id+'"] .cutout img')
     await hero.waitFor()
     await hero.evaluate(im=>im.decode())
+    assert.equal(await hero.getAttribute('src'),'/build/'+'a'.repeat(40)+'/cards/'+id+'.webp')
     assert.equal(await hero.getAttribute('src'),await p.locator('#strip [data-id="'+id+'"] img').getAttribute('src'))
   }
   await checkPortrait('josie-marcellino')

@@ -94,11 +94,13 @@ test('one release serves matching account, magic link and game modules even with
   const prefix = '/build/' + revision + '/';
   for (const path of ['/', '/arcade/?game=kart', '/combat', '/?room=ABCDE', '/magic.html']) {
     const html = await (await fetch(url + path)).text();
-    const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:css|js))"/g)].map(m => m[1]);
+    const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:css|js|webp))"/g)].map(m => m[1]);
     assert.ok(assets.includes(prefix + (path === '/magic.html' ? 'magic.js' : 'accounts.js')));
     for (const asset of assets) {
       assert.ok(asset.startsWith(prefix),asset);
-      assert.equal((await fetch(url + asset, {method:'HEAD'})).status,200,asset);
+      const response = await fetch(url + asset, {method:'HEAD'});
+      assert.equal(response.status,200,asset);
+      assert.match(response.headers.get('cache-control'), /immutable/);
     }
   }
   const catalog = new URL('./catalog.js', url + prefix + 'arcade/app.js');

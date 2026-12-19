@@ -1,3 +1,4 @@
+import {art} from './art.js'
 import { music, mixEffects } from './music.js'
 
 const $ = selector => document.querySelector(selector)
@@ -12,7 +13,7 @@ const kinds = { win: 'Victory song', fight: 'Stage theme', arcade: 'Arcade theme
 let selected, visible = [], filter = 'all', timer
 
 function cover(track) {
-  if (track.kind === 'win') return '/cards/' + track.id + '.webp'
+  if (track.kind === 'win') return art('/cards/' + track.id + '.webp')
   if (track.id.startsWith('fight-')) return '/stages/' + track.id.slice(6) + '.webp'
   return '/mic.svg'
 }

@@ -1,3 +1,4 @@
+import {loadRoster} from '../art.js'
 import { keyboard, keyLabel } from '../keyboard.js'
 import { createDuel, stepDuel } from './duel.js'
 import { createEffects } from '../sfx.js'
@@ -5,7 +6,7 @@ import { music, mixEffects } from '../music.js'
 
 const $=id=>document.getElementById(id)
 const $$=q=>Array.from(document.querySelectorAll(q))
-const roster=await (await fetch('/roster.json')).json()
+const roster=await loadRoster()
 const cast=new Map(roster.map(f=>[f.id,f]))
 const names=Object.fromEntries(roster.map(f=>[f.id,f.name]))
 const moves=Object.fromEntries(roster.map(f=>[f.id,f.move.name]))
