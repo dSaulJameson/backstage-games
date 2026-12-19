@@ -4,28 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080911">
-<title>Comedy Combat II · Backstage Games</title>
+<title>Comedy Combat · Backstage Games</title>
 <link rel="icon" href="/mic.svg">
 <link rel="stylesheet" href="/combat2/style.css">
+<link rel="stylesheet" href="/accounts.css">
+<link rel="stylesheet" href="/combat2/select.css">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/anton.woff2">
-<link rel="preload" as="image" href="/combat2/faceoff.webp">
 </head>
 <body>
 <main id="select">
 <header>
 <a href="/" class="home" aria-label="Back to Backstage Games"><span>‹</span> ARCADE</a>
-<h1>COMEDY <em>COMBAT</em> <b>II</b></h1>
+<h1>COMEDY <em>COMBAT</em></h1>
+<div class="member">
+<button id="rankings" title="Leaderboard" aria-label="Leaderboard" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v2q0 5 5 5m11-7h4v2q0 5-5 5m-5 2v5m-4 2h8M10 19h4"/></svg></button>
+<button id="account" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M4 21v-1a8 6 0 0 1 16 0v1z"/></svg><span>Sign in</span></button>
+</div>
 <div class="tools"><button id="help" aria-label="Controls" title="Controls"><svg viewBox="0 0 24 24"><path d="M7 6h10q3 0 4 6l1 6q-1 4-6-2H8q-5 6-6 2l1-6q1-6 4-6M6 11h5m-2.5-2.5v5M16 12h1m1-2h1"/></svg></button><button id="audio" aria-label="Mute audio" title="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button></div>
 </header>
 <section class="faceoff">
 <div class="city"></div>
 <div class="diagonal"></div>
-<canvas id="lineup" aria-hidden="true"></canvas>
-<button id="live" aria-pressed="false" title="Switch between illustrated and live fighters">Live 3D</button>
 <div class="stageTag"><i></i> THE COMEDY STORE <span> / </span> LOS ANGELES</div>
 <div class="rival"><div class="cutout"></div><div class="info"><small></small><h2></h2><p></p></div></div>
 <div class="rival right"><div class="cutout"></div><div class="info"><small></small><h2></h2><p></p></div></div>
 <div class="vs" aria-hidden="true">VS</div>
+</section>
+<section class="draft" aria-label="Fighter select">
+<div class="draftHead">
+  <button id="side1" aria-pressed="true">P1</button>
+  <button id="side2" aria-pressed="false">CPU</button>
+  <strong>Choose your fighter</strong>
+  <button id="allFighters">Full roster</button>
+  <button id="prior" aria-label="Previous fighters">‹</button><button id="next" aria-label="More fighters">›</button>
+</div>
+<div id="strip"></div>
 </section>
 <section class="console">
 <div class="pick">
@@ -37,6 +50,7 @@
 <div class="line" id="modes"><button data-mode="cpu">Vs CPU</button><button data-mode="local">Local 2P</button><button data-mode="online">Online</button></div>
 </div>
 <button id="start">Fight <span>❯❯</span></button>
+<a id="party" href="/combat?mode=party">Ranked &amp; teams <span>2–4 players ›</span></a>
 <div id="adjust">
 <div class="line" id="level"><label for="difficulty">CPU skill</label><select id="difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></div>
 <div id="local" hidden>Share a keyboard or connect two controllers</div>
@@ -46,7 +60,7 @@
 </section>
 </main>
 <section id="arena" hidden>
-<canvas id="world" aria-label="Comedy Combat II"></canvas>
+<canvas id="world" aria-label="Comedy Combat"></canvas>
 <div id="demoLabel"></div>
 <div id="signature" hidden><div><small></small><strong></strong></div></div>
 <div id="hud"><div class="side"></div><div class="clock"><small id="round"></small><strong id="seconds"></strong></div><div class="side"></div></div>
@@ -59,15 +73,19 @@
 </section>
 <dialog id="cast" aria-labelledby="pickTitle">
 <div class="line castHeader"><h2 id="pickTitle"></h2><button id="shuffle">Random</button><button id="cancelPick" aria-label="Close">×</button></div>
-<input id="search" placeholder="Search comics or special moves" aria-label="Search fighters" autocomplete="off">
-<div id="roster"></div>
+<div class="rosterSearch"><input id="search" placeholder="Search comics or special moves" aria-label="Search fighters" autocomplete="off"><span id="showing"></span></div>
+<div class="scout">
+<div class="print"><img id="featured" alt=""><div><small id="role"></small><h3 id="stageName"></h3></div></div>
 <div id="bio" aria-live="polite"><strong></strong><p></p></div>
+<button id="confirmPick">Select fighter</button>
+</div>
+<div id="roster"></div>
 </dialog>
 <dialog id="prompt"><h2 id="headline"></h2><div id="message"></div><div id="actions"></div></dialog>
 <dialog id="manual">
 <button id="close" aria-label="Close">×</button>
 <h2>Controls</h2>
-<p class="community"><a href="/contribute.html">Suggest a fighter or move</a> · <a href="https://github.com/dSaulJameson/backstage-games">Source code</a></p>
+<p class="community"><a href="/contribute.html">Suggest a fighter or move</a> · <a href="https://github.com/dSaulJameson/backstage-games/tree/combat-illustrated">Source code</a></p>
 <table><thead><tr><th>Action</th><th>P1</th><th>Local 2</th><th>Pad</th></tr></thead><tbody></tbody></table>
 <p>Double tap to dash. Jump twice to escape a corner. Block just before a hit to parry. Chain a punch into a kick, then a special with 40 energy.</p>
 <p>To launch a rival, punch and chain into a kick. Hold jump as the kick lands, then punch again in the air.</p>
@@ -77,6 +95,8 @@
 <p>Jay pulls rivals in with the tip of his wallet chain. Luis hits twice with a rattlesnake. Save your controls in your Arcade account.</p>
 </dialog>
 <div id="toast" role="status" hidden></div>
+<!-- shared dialogs -->
+<script type="module" src="/accounts.js"></script>
 <script type="module" src="/combat2/app.js"></script>
 </body>
 </html>

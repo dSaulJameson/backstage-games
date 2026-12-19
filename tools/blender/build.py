@@ -172,6 +172,8 @@ for area in bpy.context.screen.areas:
     if area.type == 'VIEW_3D':
         area.spaces.active.shading.color_type = 'MATERIAL'
         area.spaces.active.region_3d.view_distance = 4.8
+# Replace the limb and neck proxies with fused muscle sculpts and bake their relief.
+exec((root / "tools/blender/anatomy.py").read_text(), {"__file__":str(root / "tools/blender/anatomy.py"),"save":False})
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(cache / "Fighter.blend"),compress=True)
 exec((root / "tools/blender/export.py").read_text(), {"__file__":str(root / "tools/blender/export.py")})

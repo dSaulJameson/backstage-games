@@ -85,10 +85,10 @@ function cover(item){
 function library(){
   if(!$('features').childElementCount){
     const link=element('a')
-    link.href='/combat';link.className='poster'
+    link.href='/combat';link.className='poster duel'
     const image=new Image()
-    image.src='/previews/banner.webp';image.alt=''
-    link.append(image,element('b','Comedy Combat'),element('small','FIGHTING'))
+    image.src='/previews/combat2.webp';image.alt=''
+    link.append(image,element('b','Comedy Combat'),element('small','1–4 PLAYERS'))
     $('features').append(link)
   }
   for(const button of document.querySelectorAll('.poster[data-game]'))if(!catalog.has(button.dataset.game))button.remove()

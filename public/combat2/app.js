@@ -1,4 +1,4 @@
-import { keyboard, applyKeys, keyLabel } from '../keyboard.js'
+import { keyboard, keyLabel } from '../keyboard.js'
 import { createDuel, stepDuel } from './duel.js'
 import { createEffects } from '../sfx.js'
 import { music, mixEffects } from '../music.js'
@@ -16,7 +16,7 @@ const sides=$$('.side')
 const url=new URL(location.href)
 const choice=(key,fallback)=>cast.has(url.searchParams.get(key))?url.searchParams.get(key):fallback
 let first=choice('fighter',jay),second=choice('opponent',luis),editing=0
-let mode=url.searchParams.has('room')?'online':'cpu', state=null, demo=null
+let mode=url.searchParams.has('duel')?'online':'cpu', state=null, demo=null
 let socket, seat=0, lastSent=0, loading=false, run=0, renderer, loadPromise
 let clock=0, prevTime=0, audio, effects, lastPhase='', notice
 const buttons=['Left','Right','Jump','Block','Punch','Kick','Special']
@@ -30,35 +30,56 @@ function showToast(text){
   $('toast').hidden=false
   notice=setTimeout(()=>$('toast').hidden=true,3200)
 }
-let bill, billJob=0, live=false
-try{live=localStorage.getItem('combat.bill')==='live'}catch{}
-function stills(){
-  billJob++
-  bill?.clear()
+const accents=['#2079cf','#ba393e','#6571cf','#b55390','#02847e','#bb6a26','#7544ba','#257191']
+const types={dash:'Rush',blast:'Ranged',slam:'Slam',stun:'Stun',counter:'Counter',drain:'Drain'}
+function artFor(f,holder,eager=false){
+  const im=new Image()
+  im.alt='';im.draggable=false
+  im.loading=eager?'eager':'lazy'
+  im.decoding='async'
+  im.onerror=()=>{im.onerror=null;im.src=f.portrait}
+  im.src=f.card||f.portrait
+  holder.style.setProperty('--tint',accents[roster.indexOf(f)%accents.length])
+  return im
 }
-function unavailable(){
-  live=false
-  stills()
-  $('live').setAttribute('aria-pressed','false')
-  showToast('Live fighters require WebGL 2. Showing illustrations.')
+let target=0
+function mark(side){
+  target=mode==='online'?0:side
+  $('side1').setAttribute('aria-pressed',String(!target))
+  $('side2').setAttribute('aria-pressed',String(!!target))
+  $('side2').textContent=mode==='cpu'?'CPU':'P2'
+  $('side2').disabled=mode==='online'
+  for(const b of $('strip').children){
+    const left=b.dataset.id===first,right=b.dataset.id===second&&mode!=='online'
+    b.dataset.badge=left&&right?'VS':left?'P1':right?$('side2').textContent:''
+    b.classList.toggle('one',left)
+    b.classList.toggle('two',right)
+    b.setAttribute('aria-pressed',String(target?right:left))
+  }
 }
-async function lineUp(){
-  $('live').setAttribute('aria-pressed',String(live))
-  if(!live||loading||$('select').hidden)return stills()
-  const job=++billJob
-  try{
-    const {makeBill}=await import('./bill.js')
-    if(job!==billJob)return
-    bill??=makeBill($('lineup'),unavailable)
-    await bill.show([first,mode==='online'?null:second])
-  }catch{if(job===billJob)unavailable()}
+function reveal(side){
+  const tile=$('strip').querySelector('[data-id="'+(side?second:first)+'"]')
+  if(tile)tile.scrollIntoView({block:'nearest',inline:'center'})
 }
-$('live').onclick=()=>{
-  live=!live
-  try{localStorage.setItem('combat.bill',live?'live':'art')}catch{}
-  lineUp()
+for(const [i,f] of roster.entries()){
+  const b=document.createElement('button'), name=document.createElement('span')
+  b.type='button';b.dataset.id=f.id;b.title=f.name+' · '+f.move.name
+  b.setAttribute('aria-label',f.name)
+  name.textContent=f.name.split(' ').at(-1)
+  b.append(artFor(f,b,i<10),name)
+  b.onclick=()=>{editing=target;selectFighter(f)}
+  $('strip').append(b)
 }
+for(const side of [0,1])$('side'+(side+1)).onclick=()=>{mark(side);reveal(target)}
+new ResizeObserver(()=>{if(!$('select').hidden)reveal(target)}).observe($('strip'))
+for(const [id,dir] of [['prior',-1],['next',1]])$(id).onclick=()=>{
+  const strip=$('strip')
+  strip.scrollBy({left:strip.clientWidth*.83*dir,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+$('allFighters').onclick=()=>choose(target)
 function pick(){
+  mark(target)
+  $('party').href='/combat?mode=party&fighter='+encodeURIComponent(first)
   for(const el of $$('[data-mode]'))el.setAttribute('aria-pressed',String(mode===el.dataset.mode))
   rivals.forEach((el,i)=>{
     const id=i?second:first, f=cast.get(id)
@@ -67,8 +88,7 @@ function pick(){
     button.disabled=!!i&&mode==='online'
     const open=i&&mode==='online'
     const short=f.shortName||f.name.split(' ')[0]
-    const hero=id===jay||id===luis&&first===jay
-    const variation=[id,label,hero].join('/')
+    const variation=[id,label].join('/')
     if(el.dataset.variation===variation)return
     el.dataset.variation=variation
     button.textContent=open?'Opponent joins':label+'  /  '+(id===jay?'Big Jay':short)
@@ -94,11 +114,8 @@ function pick(){
     const art=el.querySelector('.cutout')
     el.dataset.id=id;el.dataset.label=label;el.dataset.open=!!open
     art.hidden=!!open
-    art.classList.toggle('model',!hero)
-    art.style.backgroundImage=hero?'':'url("'+f.card+'")'
-    art.style.backgroundPosition=hero?(id===luis?'right top':'left top'):'center top'
-    art.style.scale=((hero&&id===luis)!==!!i)?'-1 1':''
     if(!open){
+      art.replaceChildren(artFor(f,art,true))
       const im=new Image()
       im.src=f.portrait;im.alt=''
       button.prepend(im)
@@ -110,7 +127,6 @@ function pick(){
   $('join').hidden=mode!=='online'
   $('local').hidden=mode!=='local'
   $('start').firstChild.nodeValue=mode==='online'?'Host room ':'Fight '
-  lineUp()
 }
 function unlock(){
   try {
@@ -197,36 +213,50 @@ function bindings(){
   $('guide').replaceChildren(...guide)
 }
 bindings()
-fetch('/api/auth/get-session',{cache:'no-store'}).then(r=>r.json()).then(session=>{
-  if(session?.user?.keyboard){applyKeys(session.user.keyboard);bindings()}
-}).catch(()=>{})
+window.addEventListener('keymapchange',bindings)
 function selectFighter(f){
-  stills()
   if(editing)second=f.id
   else first=f.id
-  $('cast').close()
+  const inGallery=$('cast').open
+  if(inGallery)$('cast').close()
+  target=editing
   pick()
+  if(inGallery)reveal(editing)
 }
+let highlighted
 function describe(f){
+  highlighted=f
+  $('featured').onerror=()=>{$('featured').onerror=null;$('featured').src=f.portrait}
+  $('featured').src=f.card||f.portrait
+  $('featured').parentElement.style.setProperty('--tint',accents[roster.indexOf(f)%accents.length])
+  $('stageName').textContent=f.name
+  $('role').textContent=types[f.move.kind]||'Special'
+  $('confirmPick').textContent='Select '+(f.shortName||f.name)
   $('bio').firstElementChild.textContent=f.move.name
   $('bio').lastElementChild.textContent=f.move.description
 }
+$('confirmPick').onclick=()=>{if(highlighted)selectFighter(highlighted)}
+const fold=value=>value.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
 function filter(){
-  const q=$('search').value.toLowerCase().trim()
-  const list=roster.filter(f=>(f.name+' '+f.move.name).toLowerCase().includes(q))
+  const q=fold($('search').value)
+  const list=roster.filter(f=>fold(f.name+' '+f.move.name+' '+types[f.move.kind]).includes(q))
+  $('showing').textContent=list.length+' / '+roster.length
+  $('shuffle').disabled=$('confirmPick').disabled=!list.length
+  $('cast').classList.toggle('empty',!list.length)
+  $('shuffle').onclick=()=>{if(list.length)selectFighter(list[Math.floor(Math.random()*list.length)])}
   $('roster').replaceChildren(...list.map(f=>{
-    const b=document.createElement('button'),img=new Image()
+    const b=document.createElement('button'),name=document.createElement('span')
     b.type='button';b.dataset.fighter=f.id
     b.setAttribute('aria-pressed',String(f.id===(editing?second:first)))
-    img.loading='lazy';img.src=f.card;img.alt=''
-    b.append(img,f.name)
+    name.textContent=f.name
+    b.append(artFor(f,b),name)
     b.onfocus=b.onpointerenter=()=>describe(f)
     b.onclick=()=>selectFighter(f)
     return b
   }))
   $('roster').scrollTop=0
   if(list.length)describe(list.find(f=>f.id===(editing?second:first))||list[0])
-  else{$('bio').firstElementChild.textContent='No matches';$('bio').lastElementChild.textContent=''}
+  else{highlighted=null;$('bio').firstElementChild.textContent='No matches';$('bio').lastElementChild.textContent='Try a name, special or fighting style.'}
 }
 function choose(i){
   if(i&&mode==='online')return
@@ -257,7 +287,6 @@ function moveFocus(nodes,key){
 }
 $('cancelPick').onclick=()=>$('cast').close()
 $('search').oninput=filter
-$('shuffle').onclick=()=>selectFighter(roster[Math.floor(Math.random()*roster.length)])
 for(const el of $$('[data-mode]'))el.onclick=()=>{mode=el.dataset.mode;pick()}
 $('help').onclick=()=>$('manual').showModal()
 $('close').onclick=()=>$('manual').close()
@@ -296,10 +325,9 @@ function menu(){
   $('prompt').close()
   $('select').hidden=false
   $('arena').hidden=true
-  lineUp()
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
   if(audio)music.scene(null)
-  if(!watching)history.replaceState(null,'','/combat2')
+  if(!watching)history.replaceState(null,'','/combat')
   $('start').focus({preventScroll:true})
 }
 $('leave').onclick=()=>{
@@ -325,7 +353,6 @@ async function play(code='',preview=null){
   unlock()
   if(preview===null){voice(first);voice('versus');if(mode!=='online')voice(second)}
   loading=true
-  stills()
   const attempt=++run
   dialog('The Comedy Store','Loading the stage and both fighters…',[['Cancel',menu]])
   try {
@@ -339,8 +366,8 @@ async function play(code='',preview=null){
     if(attempt!==run)return
     console.error(e)
     loadPromise=null
-    dialog('Stage unavailable','This preview needs WebGL 2 and a working connection. Try again or open classic Comedy Combat.',[
-      ['Try again',()=>{loading=false;play(code,preview)}],['Classic',()=>location.assign('/combat')],['Back',menu]])
+    dialog('Stage unavailable','This match needs WebGL 2. Room matches also support devices without 3D acceleration.',[
+      ['Try again',()=>{loading=false;play(code,preview)}],['Room setup',()=>$('party').click()],['Back',menu]])
   }
 }
 // Run the actual simulation, arranging the rival inside the move's range.
@@ -409,7 +436,7 @@ function connect(code){
     clearTimeout(timeout)
     const m=JSON.parse(e.data)
     if(m.type==='invite'){
-      const link=location.origin+'/combat2?room='+m.code
+      const link=location.origin+'/combat?duel='+m.code
       dialog('Room '+m.code,'Share the code or send a link. Your opponent picks their own fighter.',[
         ['Copy invite',async()=>{
           try{await navigator.clipboard.writeText(link);txt($('actions').firstChild,'Copied!')}
@@ -428,7 +455,7 @@ function connect(code){
 $('start').onclick=()=>play()
 $('join').onsubmit=e=>{e.preventDefault();play($('code').value.trim().toUpperCase())}
 if(mode==='online'){
-  $('code').value=(url.searchParams.get('room')||'').toUpperCase().slice(0,5)
+  $('code').value=(url.searchParams.get('duel')||'').toUpperCase().slice(0,5)
   $('join').querySelector('button').focus()
 }
 function rematch(){

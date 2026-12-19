@@ -30,8 +30,10 @@ h1 b{display:inline-block;margin-left:.06em;letter-spacing:.065em;font-weight:40
 .faceoff:after{content:'';position:absolute;inset:0;background:linear-gradient(#0809137a,transparent 20% 60%,#0508148a 80%,#080913);pointer-events:none}
 .rival{position:absolute;inset:0 50% 0 0;--tint:var(--blue)}
 .rival.right{inset:0 0 0 50%;text-align:right;--tint:var(--red)}
-.cutout{position:absolute;bottom:0;left:53%;height:97%;aspect-ratio:3/4;max-width:105%;background:url(/combat2/faceoff.webp) left top/200% auto no-repeat;transform:translateX(-50%);mask-image:linear-gradient(to right,transparent,#000 8% 92%,transparent);animation:enter .6s cubic-bezier(.15,.7,.3,1) both}
-.right .cutout{left:47%;--slide:22%}
+.cutout{position:absolute;bottom:0;left:53%;height:97%;aspect-ratio:4/5;max-width:105%;pointer-events:none}
+.cutout img{width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 0 22px #0006)}
+.right .cutout img{transform:scaleX(-1)}
+.right .cutout{left:47%}
 .rival[data-open=false]{cursor:pointer}
 .rival .cutout{transform-origin:50% 98%;translate:-50% 0;animation:guard 2.7s ease-in-out infinite}
 .right .cutout{animation-delay:-1.34s;animation-duration:3.1s}
@@ -44,8 +46,6 @@ h1 b{display:inline-block;margin-left:.06em;letter-spacing:.065em;font-weight:40
 .rival:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 65%,var(--tint),transparent 65%);opacity:.2;animation:lightWash 4s alternate ease-in-out infinite}
 .rival.right:before{animation-delay:-2.6s}
 @keyframes lightWash{to{opacity:.37}}
-.rival .cutout.model{background-size:contain;aspect-ratio:480/552;filter:drop-shadow(0 0 32px #0006)}
-@keyframes enter{from{opacity:0;translate:var(--slide,-22%) 0}}
 .diagonal{position:absolute;top:0;bottom:0;left:50%;width:3px;transform:skew(-13deg);background:linear-gradient(transparent,#fbdb98 42%,#fff 50%,#fbdb98 58%,transparent);box-shadow:0 0 27px #ffab388a}
 .vs{font-size:clamp(76px,9.7vw,188px);letter-spacing:-.065em;line-height:1.3;padding-inline:.14em;position:absolute;z-index:2;left:50%;top:49%;translate:-50% -50%;rotate:-9deg;transform:skew(-15deg);background:linear-gradient(#fff 16%,#fff098 43%,#ffc91b 55%,#fb6f13 84%);background-clip:text;color:transparent;filter:drop-shadow(0 5px 0 #6c151c) drop-shadow(0 4px 12px #000)}
 .info{position:absolute;bottom:6%;left:9%;z-index:2;font-size:clamp(36px,min(5.1vw,8.4svh),110px);text-shadow:0 4px 3px #0009}
@@ -56,13 +56,6 @@ h1 b{display:inline-block;margin-left:.06em;letter-spacing:.065em;font-weight:40
 .info p{letter-spacing:.1em;color:var(--tint);font-size:clamp(15px,1.5vw,25px)}
 .stageTag{position:absolute;z-index:3;top:4%;left:50%;translate:-50%;letter-spacing:.13em;padding:7px 18px;background:#070812e0;font-size:clamp(13px,1vw,19px);white-space:nowrap;clip-path:polygon(4% 0,100% 0,96% 100%,0 100%)}
 .stageTag span,#format span{color:var(--gold)}
-#lineup{position:absolute;width:100%;height:100%;inset:0;pointer-events:none;opacity:0}
-.live #lineup{opacity:1}
-.live .rival .cutout{visibility:hidden}
-#live{position:absolute;z-index:3;bottom:5%;left:50%;translate:-50%;white-space:nowrap;padding:.48em .85em;background:#080919df;letter-spacing:.07em;font-size:clamp(12px,1.1vw,18px);border-color:#ffffff61}
-#live:before{content:'';display:inline-block;width:.48em;height:.48em;border-radius:50%;background:#82879e;margin-right:.5em;vertical-align:.12em}
-#live[aria-pressed=true]:before{background:#7dfac7;box-shadow:0 0 9px #4affaf}
-@media(max-width:670px) and (orientation:portrait){#live{bottom:auto;top:58%;padding:.32em .6em}}
 .stageTag i{width:7px;height:7px;background:var(--gold);border-radius:50%;box-shadow:0 0 12px #fa4}
 .console{border-top:1px solid #454350;display:grid;grid-template-columns:1.05fr 1.25fr .85fr;gap:12px 3vw;padding:clamp(16px,3svh,48px) max(4.5vw,(100% - 1360px)/2);background:linear-gradient(#151827 0,#080913 82%);align-items:end}
 .console h3{font-size:15px;color:#c1c1cd;letter-spacing:.12em;text-transform:uppercase;margin:0 0 9px}

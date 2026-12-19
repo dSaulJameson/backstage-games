@@ -1,4 +1,4 @@
-// Bake transparent WebGL poses for lightweight Canvas games and character cards.
+// Bake transparent WebGL poses for lightweight Canvas games.
 import { chromium } from 'playwright-core'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { createGameServer } from '../server.mjs'
@@ -9,7 +9,8 @@ const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 mkdirSync('public/poses',{recursive:true})
 try{
   const p=await browser.newPage()
-  await p.goto('http://127.0.0.1:'+http.address().port+'/combat2')
+  await p.emulateMedia({reducedMotion:'reduce'})
+  await p.goto('http://127.0.0.1:'+http.address().port+'/combat')
   await p.evaluate(async()=>{
     const T=await import('/combat2/vendor/three.module.min.js')
     const {createFighter}=await import('/combat2/rig.js')
@@ -44,10 +45,6 @@ try{
         if(!(extent.x<5 && extent.y<5 && extent.z<3))throw Error(`Invalid mesh bounds for ${f.id} (${action}): ${extent.toArray()}`)
         render.render(scene,camera)
       }
-      const height=rig.root.scale.y
-      view(480,552,.285,1.847*height,1.61*Math.max(height,.96))
-      pose(['idle',.5])
-      const card=render.domElement.toDataURL('image/webp',.90)
       const sheet=document.createElement('canvas')
       const g=sheet.getContext('2d')
       const dim=192
@@ -60,16 +57,14 @@ try{
         g.drawImage(render.domElement,i%4*dim,Math.floor(i/4)*dim)
       })
       scene.remove(rig.root);rig.dispose?.()
-      return [card,sheet.toDataURL('image/webp',.83)]
+      return sheet.toDataURL('image/webp',.83)
     }
   })
   const filter=process.argv.slice(2)
   for(const f of roster){
     if(filter.length&&!filter.includes(f.id))continue
-    const [card,sheet]=await p.evaluate(f=>window.bake(f),f)
+    const sheet=await p.evaluate(f=>window.bake(f),f)
     const write=(path,url)=>writeFileSync('public'+path,Buffer.from(url.split(',')[1],'base64'))
-    // Bespoke illustrated portraits have their own art direction.
-    if(!['luis-j-gomez','josie-marcellino','joe-rogan'].includes(f.id))write(f.card,card)
     write('/poses/'+f.id+'.webp',sheet)
     console.log(f.id)
   }

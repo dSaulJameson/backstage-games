@@ -32,6 +32,14 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body, h1, h2, h3, p, figure { margin: 0 }
+.roomMode { display:flex; align-items:center; justify-content:space-between; padding:10px 4vw; background:#0d1020; font:700 16px Arial,sans-serif; gap:10px }
+.roomMode strong { color:#ffcf33; text-transform:uppercase; text-align:right; font-size:clamp(12px,2vw,16px) }
+.roomMode button { font-size:16px; padding:8px 14px }
+#select .poster { --size:clamp(26px,4.2vw,48px);height:clamp(100px,16vh,168px);background:#0d1020 }
+#select .poster h1 { font-size:var(--size);transform:skew(-8deg) }
+#select .poster p { display:none }
+#select #bill .challenger img { display:block;object-fit:contain;object-position:center top;width:100%;height:172%;position:absolute;top:4%;left:0 }
+#select #bill .right img { transform:scaleX(-1) }
 body {
   min-height: 100vh;
   background:
@@ -553,7 +561,7 @@ body.playing { background: #070609 }
 /* Dialogs */
 #mobileActions.atSetup { display:none }
 #profile button.portrait { padding:0; border:0; border-radius:0 }
-#profile canvas { width:100%; max-height:204px; object-fit:contain; z-index:1; margin-right:9% }
+#profile .portrait img { width:100%; height:100%; top:0; left:0; object-fit:contain; object-position:center bottom }
 .bio button { margin-top:9px; min-height:25px; background:transparent; color:#ffd852; padding:0; border:0; font-size:14px }
 .bio button:hover { color:white; background:transparent }
 #showcase { width:min(740px,94vw) }

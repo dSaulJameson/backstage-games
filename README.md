@@ -15,7 +15,7 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open [the arcade](http://127.0.0.1:3100/), [Comedy Combat](http://127.0.0.1:3100/combat) or [Comedy Combat II](http://127.0.0.1:3100/combat2). The 3D game needs WebGL 2. Pick two comics and press the play button next to a special to watch it. For a multiplayer test, open the invite in a second tab. Guest play works without a database, API keys or a cloud account.
+Open [the arcade](http://127.0.0.1:3100/) or [Comedy Combat](http://127.0.0.1:3100/combat). Duels require WebGL 2. Ranked & Teams supports up to four players and has a Canvas fallback. Pick two comics and press the play button next to a special to watch it. For a multiplayer test, open the invite in a second tab. Guest play works without a database, API keys or a cloud account.
 
 This repository contains the game clients, multiplayer server, shared simulations, account and ranking code, migrations and tests. It uses an original robot practice kit. The same fighter IDs, moves and controls work with stand-in portraits, stages, a short musical loop and chimes in place of spoken names. The hosted site's recordings, portraits, artwork, private data and operational configuration are separate. [How to work on the games](CONTRIBUTING.md).
 

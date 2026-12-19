@@ -39,7 +39,20 @@ async function build(){
       return c.toDataURL('image/webp',.76)
     }
     const banner=new Image();banner.src='/banner.webp';await banner.decode()
-    const faceoff=new Image();faceoff.src='/combat2/faceoff.webp';await faceoff.decode()
+    const faceoff=document.createElement('canvas')
+    faceoff.width=800;faceoff.height=450
+    const g=faceoff.getContext('2d')
+    const bg=g.createLinearGradient(0,120,800,320)
+    for(const [at,color] of [[0,'#006ea4'],[.49,'#061634'],[.5,'#2d0b1b'],[1,'#dc4325']])bg.addColorStop(at,color)
+    g.fillStyle=bg;g.fillRect(0,0,800,450)
+    for(const [i,f] of roster.slice(0,2).entries()){
+      const img=new Image()
+      img.src=f.card||f.portrait;await img.decode()
+      g.save()
+      if(i){g.translate(800,0);g.scale(-1,1)}
+      g.drawImage(img,0,8,410,410*img.height/img.width)
+      g.restore()
+    }
     const files={banner:shrink(banner,640),combat2:shrink(faceoff,560)},posters=[]
     ;[...catalog.values()].forEach((item,i)=>{
       const look=features[item.id]

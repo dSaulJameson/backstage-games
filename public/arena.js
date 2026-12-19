@@ -1809,7 +1809,7 @@ function matchPose(ctx,p,f,t,draw){
   ctx.restore()
 }
 
-export function render(ctx,state,roster,t=performance.now()/1000) {
+export function render(ctx,state,roster,t=performance.now()/1000,cast) {
   ctx.save()
   ctx.lineJoin=ctx.lineCap='round'
   const players=state.players.map((p,seat)=>{
@@ -1855,7 +1855,17 @@ export function render(ctx,state,roster,t=performance.now()/1000) {
     if(state.phase==='fight') matchPose(ctx,p,f,t,motionTrail)
   }
   const order=[...players].sort((a,b)=>Number(!!a.p.hp)-Number(!!b.p.hp) || b.p.y-a.p.y)
-  for (const {p,f} of order) matchPose(ctx,p,f,t,fighter)
+  const rendered=cast?.draw(ctx,order,t,FLOOR)
+  for(const {p,f} of order){
+    if(!rendered || (p.action==='hit'&&['jace-avery','michael-ridley'].includes(p.stunnedBy))){
+      matchPose(ctx,p,f,t,fighter)
+    }else if(p.action==='hit'&&p.stunnedBy){
+      ctx.save()
+      ctx.translate(p.x,p.y-180*matchScale(f.id))
+      dazed(ctx,p.stunnedBy,t)
+      ctx.restore()
+    }
+  }
   for (const e of state.effects) {
     const owner=players.find(({p})=>p.id===e.owner)
     if(!owner) continue

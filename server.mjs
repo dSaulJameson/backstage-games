@@ -28,11 +28,20 @@ async function serve(req, res, assetPrefix) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
   try {
     const url = new URL(req.url, 'http://localhost');
-    // Legacy Combat invites were shared from the root before the arcade launched.
-    const combat = ['/combat', '/combat/'].includes(url.pathname) ||
-      (url.pathname === '/' && url.searchParams.has('room'));
-    let path = ['/combat2', '/combat2/'].includes(url.pathname) ? 'combat2/index.html'
-      : combat ? 'index.html' : ['/', '/arcade', '/arcade/'].includes(url.pathname)
+    // Keep both generations of invite links. Duel and party codes use
+    // separate namespaces, so preserve which server should receive them.
+    if (['/combat2','/combat2/','/combat2/index.html','/index.html'].includes(url.pathname)) {
+      if (url.pathname === '/index.html') url.searchParams.set('mode','party');
+      else if (url.searchParams.has('room')) {
+        url.searchParams.set('duel',url.searchParams.get('room'));
+        url.searchParams.delete('room');
+      }
+      return res.writeHead(307,{Location:'/combat'+url.search}).end();
+    }
+    const combat = ['/combat', '/combat/'].includes(url.pathname);
+    const party = (combat || url.pathname === '/') && url.searchParams.has('room') ||
+      combat && url.searchParams.get('mode') === 'party';
+    let path = party ? 'index.html' : combat ? 'combat2/index.html' : ['/', '/arcade', '/arcade/'].includes(url.pathname)
       ? 'arcade/index.html' : decodeURIComponent(url.pathname).slice(1);
     // A release-specific directory also versions every relative ES module import.
     const versioned = assetPrefix && path.startsWith(assetPrefix);

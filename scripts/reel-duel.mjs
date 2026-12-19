@@ -14,7 +14,9 @@ try{
   const base='http://127.0.0.1:'+http.address().port
   browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']})
   const page=await browser.newPage({viewport:{width:1152,height:648}})
-  await page.goto(base+'/combat2')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto(base+'/combat')
+  await page.emulateMedia({reducedMotion:'no-preference'})
   await page.evaluate(async roster=>{
     const {setupArena}=await import('/combat2/arena.js')
     const {createDuel,stepDuel}=await import('/combat2/duel.js')

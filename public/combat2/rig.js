@@ -2,6 +2,7 @@ import {costume} from '../costumes.js'
 import {grapplePose} from './grapple.js'
 import {fitShirt,strikeTrack} from './wardrobe.js'
 import {features} from './sculpt-features.js'
+import {anatomy} from './anatomy.js'
 import * as THREE from './vendor/three.module.min.js'
 
 // Body coordinates are in arena units. The two opponents are built facing +X,
@@ -31,6 +32,27 @@ function stageMaterial(options){
   return mat
 }
 
+// Muscle relief sculpted in Blender. Each ring keeps the radius the costume
+// asks for and takes its outline from the fused muscle groups, so biceps,
+// calves and kneecaps read in silhouette under skin and, more softly, cloth.
+function relief(part,side=1,gain=1,from=0,to=1,taper=0){
+  const rows=anatomy[part],n=rows[0].length
+  return (y,a)=>{
+    const t=clamp((y-from)/(to-from))*(rows.length-1),j=Math.min(rows.length-2,Math.floor(t))
+    const u=((side<0?PI-a:a)/tau%1+1)%1*n,i=Math.floor(u)%n,k=(i+1)%n,f=u-Math.floor(u)
+    const low=rows[j][i]+(rows[j][k]-rows[j][i])*f,high=rows[j+1][i]+(rows[j+1][k]-rows[j+1][i])*f
+    return 1+gain*(1-taper*ease(y,to-.14,to))*((low+(high-low)*(t-j))*.001-1)
+  }
+}
+// The hinge mesh continues the upper relief into the lower one across a joint.
+function hinge(above,below,side,gain){
+  const a=relief(above,side,gain),b=relief(below,side,gain)
+  return (d,angle)=>{
+    const m=clamp(.5+d/.128)
+    return a(Math.min(1,1+d),angle)*(1-m)+b(Math.max(0,d),angle)*m
+  }
+}
+
 // Stitch sculpted cross sections together. Trim, seams and laces bake into the
 // same indexed buffer as the garment, so each moving bone takes one draw call.
 function sculpt(parent,material,build) {
@@ -52,10 +74,20 @@ function sculpt(parent,material,build) {
     }
   }
   // y, lateral and sagittal radii, color, lateral and sagittal center offsets.
-  function shape(c,sections,n=16) {
+  function shape(c,sections,n=16,form) {
+    if(form){
+      // Extra rings between like-coloured sections carry the relief along the bone.
+      const full=sections.map(([y,x,z=x,col=c,dx=0,dz=0])=>[y,x,z,col,dx,dz])
+      sections=full.flatMap((s,j)=>{
+        const next=full[j+1]
+        if(!next||s[3]!==next[3]||next[0]-s[0]<.08)return [s]
+        return [s,...[1/3,2/3].map(t=>s.map((v,k)=>k===3?v:v+(next[k]-v)*t))]
+      })
+    }
     rings(n,sections.length,c,(j,a)=>{
       const [y,x,z=x,col=c,dx=0,dz=0]=sections[j]
-      return [dx+x*sin(a),y,dz+z*cos(a),col]
+      const f=form?form(y,a):1
+      return [dx+x*f*sin(a),y,dz+z*f*cos(a),col]
     })
   }
   function oval(c,x,y,z,w,h=w,d=w,n=12,m=7) {
@@ -387,7 +419,7 @@ function buildTorso(parent,mat,kit){
     const w=jay?.174:.149*width
     shape(skin,[[.789,.15],[.918,w,w*.86],[.981,w*.82,w*.74,skin,.036,.028],
       [1.034,w*.76,w*.6,skin,.051,.065],[1.087,w*.37,w*.36,skin,.05,.069],
-      [1.117,.002,.002,skin,.039,.061]])
+      [1.117,.002,.002,skin,.039,.061]],16,relief('neck',1,1,.8,1.1))
     shape(jay?ink:luis?gold:shirt,[[.89,w*1.58,w*1.22],[.926,w*1.18,w*.95],[.935,w*.95,w*.86]])
     if(!jay){
       // Sloped shoulder yoke between the neck, sleeve cap and chest.
@@ -473,27 +505,33 @@ function buildHips(parent,mat,kit){
   })
 }
 
+// Denim and sleeves drape over the muscle; bare skin shows all of it.
+const legRelief=kit=>kit.luis?.9:.5
+const armRelief=kit=>kit.jay?.45:kit.long?.5:.9
 function buildLeg(parent,mat,kit,side){
   const {jay,luis,skin,pants,hips,accent,top}=kit
   const seam=new THREE.Color(pants).multiplyScalar(.62)
   const thread=new THREE.Color(pants).multiplyScalar(1.41)
+  // Outer seams ride the sculpted surface instead of a straight cylinder.
+  const quad=relief('thigh',side,legRelief(kit)),calf=relief('shin',side,legRelief(kit))
+  const outer=(form,points)=>points.map(([x,y,z])=>[x,y,z*form(y,side>0?0:PI)])
   const thigh=sculpt(parent,mat,(shape,oval,cord)=>{
     if(!luis){
-      shape(pants,[[-.055,.107],[.01,.173],[.25,.18],[.49,.167],[.56,.153],[.59,.144],[.71,.156],[.755,.141],[.78,.139],[.811,.132]])
-      cord(top==="track"?accent:seam,.009,[[0,.07,side*.174],[0,.64,side*.164],[.012,.773,side*.145]])
+      shape(pants,[[-.055,.107],[.01,.173],[.25,.18],[.49,.167],[.56,.153],[.59,.144],[.71,.156],[.755,.141],[.78,.139],[.811,.132]],16,quad)
+      cord(top==="track"?accent:seam,.009,outer(quad,[[0,.07,side*.174],[0,.64,side*.164],[.012,.773,side*.145]]))
     }else{
-      shape(skin,[[.472,.137],[.625,.139],[.761,.121],[.808,.115]])
-      shape(black,[[0,.149],[.12,.167],[.47,.161],[.603,.172],[.642,.175,.175,gold],[.69,.175,.175,gold],[.69,.133,.133,ink]])
-      for(let i=0;i<2;i++)cord(i?white:gold,i?.009:.022,[[i*.05,.008,side*.158],[i*.05,.34,side*.157],[i*.05,.665,side*.167]])
+      shape(skin,[[.472,.137],[.625,.139],[.761,.121],[.808,.115]],16,quad)
+      shape(black,[[0,.149],[.12,.167],[.47,.161],[.603,.172],[.642,.175,.175,gold],[.69,.175,.175,gold],[.69,.133,.133,ink]],16,quad)
+      for(let i=0;i<2;i++)cord(i?white:gold,i?.009:.022,outer(quad,[[i*.05,.008,side*.158],[i*.05,.34,side*.157],[i*.05,.665,side*.167]]))
     }
   })
   const shin=sculpt(parent,mat,(shape,oval,cord)=>{
     if(!luis){
-      shape(pants,[[.186,.127],[.22,.14],[.242,.144],[.52,.122],[.69,.106],[.735,.12],[.8,.101],[.869,.128],[.945,.114],[1.02,.127,.128,seam]])
-      cord(top==="track"?accent:thread,.005,[[0,.206,side*.136],[0,.357,side*.13],[0,.88,side*.119]])
+      shape(pants,[[.186,.127],[.22,.14],[.242,.144],[.52,.122],[.69,.106],[.735,.12],[.8,.101],[.869,.128],[.945,.114],[1.02,.127,.128,seam]],16,calf)
+      cord(top==="track"?accent:thread,.005,outer(calf,[[0,.206,side*.136],[0,.357,side*.13],[0,.88,side*.119]]))
     }else{
-      shape(skin,[[.19,.096],[.23,.105],[.39,.114],[.56,.102],[.75,.066],[1,.064]])
-      shape(black,[[.525,.11],[.558,.115,.115,gold],[.597,.108,.108,gold],[.63,.104,.104,ink],[.663,.105,.105,gold],[.688,.096,.096,gold],[.75,.092],[1,.084]])
+      shape(skin,[[.19,.096],[.23,.105],[.39,.114],[.56,.102],[.75,.066],[1,.064]],16,calf)
+      shape(black,[[.525,.11],[.558,.115,.115,gold],[.597,.108,.108,gold],[.63,.104,.104,ink],[.663,.105,.105,gold],[.688,.096,.096,gold],[.75,.092],[1,.084]],16,calf)
     }
   })
   const shoe=sculpt(parent,mat,(shape,oval,cord)=>{
@@ -548,38 +586,39 @@ function buildLeg(parent,mat,kit,side){
 function buildArm(parent,mat,kit,side){
   const {jay,skin,shadow,tank,sleeve,long,size,accent,detail,top}=kit
   const nail=new THREE.Color(skin).lerp(new THREE.Color(0xffdfce),.23)
+  const brawn=relief('upper',side,armRelief(kit)),grip=relief('lower',side,armRelief(kit),0,1,1)
   const upper=sculpt(parent,mat,(shape,oval,cord)=>{
     const biceps=[[.416,.132],[.527,.14],[.58,.139],[.71,.122],[.76,.115],[.803,.108]]
     if(!jay&&!tank){
-      if(!long)shape(skin,biceps)
+      if(!long)shape(skin,biceps,16,brawn)
       shape(sleeve,[[-.30,.019],[-.25,.098],[-.16,.14],[.02,.169],[.25,.166],[.42,.155],[.474,.156],
-        ...(long?[[.58,.147],[.62,.157],[.721,.133],[.8,.121]]:[[.52,.159,.159,sleeve],[.534,.127,.127,sleeve]])])
+        ...(long?[[.58,.147],[.62,.157],[.721,.133],[.8,.121]]:[[.52,.159,.159,sleeve],[.534,.127,.127,sleeve]])],16,brawn)
       if(detail==='sport'||top==='track'||detail==='varsity'||detail==='stripe'){
-        for(let i=0;i<2;i++)shape(i?accent:white,[[.311+i*.079,.164],[.351+i*.079,.164]])
+        for(let i=0;i<2;i++)shape(i?accent:white,[[.311+i*.079,.164],[.351+i*.079,.164]],16,brawn)
       }
-    }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.083],[-.14,.134],[.03,.157],[.19,.156],[.315,.142],...biceps])
+    }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.083],[-.14,.134],[.03,.157],[.19,.156],[.315,.142],...biceps],16,brawn)
     if(jay){
-      shape(black,[[-.30,.014],[-.24,.093],[-.16,.141],[.02,.164],[.26,.169],[.41,.158],[.49,.163],[.53,.164,.164,ink],[.54,.13,.13,ink]])
+      shape(black,[[-.30,.014],[-.24,.093],[-.16,.141],[.02,.164],[.26,.169],[.41,.158],[.49,.163],[.53,.164,.164,ink],[.54,.13,.13,ink]],16,brawn)
       for(let j=0;j<3;j++)cord(j===0?white:0xae2439,.016,[[-.094,.215+.075*j,side*.136],[0,.258+.075*j,side*.172],[.085,.184+.075*j,side*.138]])
-      shape(ink,[[.625,.139],[.69,.128]])
+      shape(ink,[[.625,.139],[.69,.128]],16,brawn)
     }
   })
   const lower=sculpt(parent,mat,(shape,oval,cord)=>{
     if(long){
-      shape(sleeve,[[.17,.113],[.26,.132],[.331,.138],[.35,.132],[.502,.12],[.585,.128],[.624,.114],[.796,.095],[.873,.099],[.89,.088],[1.071,.083],[1.084,.079],[1.088,.042]])
+      shape(sleeve,[[.17,.113],[.26,.132],[.331,.138],[.35,.132],[.502,.12],[.585,.128],[.624,.114],[.796,.095],[.873,.099],[.89,.088],[1.071,.083],[1.084,.079],[1.088,.042]],16,grip)
       if(detail==='varsity'){
         const trim=0x075239
         shape(trim,[[.79,.103],[.83,.106],[.859,.104,.104,white],[.888,.102,.102,trim],
-          [.932,.098,.098,white],[.956,.097,.097,trim],[1.052,.09],[1.063,.078]])
-      }else if(top==='track')shape(accent,[[.915,.092],[.955,.089]])
-    }else shape(skin,[[.185,.102],[.215,.113],[.36,.107],[.704,.081],[.957,.067],[1,.07],[1.016,.064],[1.02,.051]])
+          [.932,.098,.098,white],[.956,.097,.097,trim],[1.052,.09],[1.063,.078]],16,grip)
+      }else if(top==='track')shape(accent,[[.915,.092],[.955,.089]],16,grip)
+    }else shape(skin,[[.185,.102],[.215,.113],[.36,.107],[.704,.081],[.957,.067],[1,.07],[1.016,.064],[1.02,.051]],16,grip)
     if(jay||detail==='ink'){
       // Blackwork band and recessed diamond tattoo.
-      shape(0x48363b,[[.436,.105],[.477,.103],[.495,.104,.104,skin],[.514,.104,.104,skin],[.521,.102],[.557,.099]])
+      shape(0x48363b,[[.436,.105],[.477,.103],[.495,.104,.104,skin],[.514,.104,.104,skin],[.521,.102],[.557,.099]],16,grip)
       cord(0x48363b,.01,[[0,.196,side*.117],[-.058,.315,side*.095],[0,.49,side*.108],[.058,.315,side*.095],[0,.196,side*.117]])
       oval(0x48363b,0,.324,side*.109,.022,.061,.011,8,5)
     }
-    if(jay)shape(ink,[[.65,.093],[.676,.096,.096,steel],[.712,.096,.096,steel],[.721,.097],[.928,.094],[.97,.093,.093,steel],[1,.094],[1.01,.079]])
+    if(jay)shape(ink,[[.65,.093],[.676,.096,.096,steel],[.712,.096,.096,steel],[.721,.097],[.928,.094],[.97,.093,.093,steel],[1,.094],[1.01,.079]],16,grip)
   })
   // +X is the inside of either grip. The index and the thumb are on the
   // same side, toward the fighter in guard and underneath a straight punch.
@@ -671,7 +710,7 @@ function bone(mesh,a,b){
 // Bend a continuous section of fabric or skin around each hinge. The rings
 // between the bones follow the angle of the joint rather than stretching a
 // straight cylinder from thigh to shin. There is no floating knee/elbow cap.
-function flex(parent,material,c,radii){
+function flex(parent,material,c,radii,form){
   const n=16,geo=new THREE.BufferGeometry(),segments=radii.length
   const position=new THREE.BufferAttribute(new Float32Array(n*segments*3),3)
   const normal=new THREE.BufferAttribute(new Float32Array(n*segments*3),3)
@@ -699,13 +738,13 @@ function flex(parent,material,c,radii){
     first.copy(up).applyQuaternion(a.quaternion)
     last.copy(up).applyQuaternion(b.quaternion)
     for(let j=0;j<segments;j++){
-      const d=distances[j],r=radii[j]
+      const d=distances[j],base=radii[j]
       center.copy(b.position).addScaledVector(d<0?first:last,d*(d<0?a.scale.y:b.scale.y))
       q.slerpQuaternions(a.quaternion,b.quaternion,ease(j,1,9))
       left.set(1,0,0).applyQuaternion(q)
       front.set(0,0,1).applyQuaternion(q)
       for(let i=0;i<n;i++){
-        const [s,t]=circle[i]
+        const [s,t]=circle[i],r=base*(form?form(d,tau*i/n):1)
         const x=left.x*s+front.x*t,y=left.y*s+front.y*t,z=left.z*s+front.z*t
         position.setXYZ(j*n+i,center.x+r*x,center.y+r*y,center.z+r*z)
         normal.setXYZ(j*n+i,x,y,z)
@@ -735,8 +774,8 @@ export function createFighter(id) {
     [.103,.115,.108,.098,.095,.093,.096,.102,.109,.114,.101]
   const limbs=[-1,1].map(side=>({
     side,...buildLeg(rig,mat,kit,side),...buildArm(rig,mat,kit,side),
-    bendKnee:flex(rig,mat,luis?skin:kit.pants,knee),
-    bendElbow:flex(rig,mat,long?sleeve:skin,elbow.map(r=>r*size))
+    bendKnee:flex(rig,mat,luis?skin:kit.pants,knee,hinge('thigh','shin',side,legRelief(kit))),
+    bendElbow:flex(rig,mat,long?sleeve:skin,elbow.map(r=>r*size),hinge('upper','lower',side,armRelief(kit)))
   }))
   // Character-specific neutral guards and footwork settle into the shared
   // contact pose as the strike connects, preserving the same attack reach.

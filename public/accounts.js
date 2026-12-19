@@ -5,6 +5,7 @@ const panel = $('#accountPanel')
 const form = $('#credentials')
 const board = $('#leaderboard')
 const alias = $('#alias')
+const combatPage = !!alias || !!document.getElementById('strip')
 const playerTag = $('#playerTag')
 const password = $('#playerPassword')
 const passwordSetup = $('#passwordSetup')
@@ -128,7 +129,7 @@ function editKeys() {
   if (!player) return openAccount()
   editorId = player.id
   draft = structuredClone(keyboard)
-  layout = alias ? 'combat' : 'arcade'
+  layout = combatPage ? 'combat' : 'arcade'
   showKeys()
   keyPanel.showModal()
 }
@@ -288,7 +289,7 @@ form.onsubmit = event => {
   event.preventDefault()
   if (busy || !$('#linkSent').hidden) return
   const payload = {email: email.value.trim()}
-  if (authMode === 'magic' && !alias) payload.arcade = true
+  if (authMode === 'magic' && !combatPage) payload.arcade = true
   if (authMode !== 'magic') payload.password = password.value
   if (authMode === 'register' || (authMode === 'magic' && playerTag.value.trim())) {
     payload.name = playerTag.value.trim()

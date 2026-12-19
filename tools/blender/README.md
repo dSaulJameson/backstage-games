@@ -12,6 +12,12 @@ Change joint rotations in Pose Mode and insert rotation keys. Maintain the Jerse
 & $blender --background .cache/mocap/Fighter.blend --python-exit-code 1 --python tools/blender/export.py
 ```
 
+The limbs and neck on the mannequin are fused muscle sculpts. `tools/blender/anatomy.py` builds each one from overlapping muscle volumes with a voxel remesh, binds it to its bone and writes `public/combat2/anatomy.js`: the outline of 13 rings along each bone, relative to the ring's mean radius. `rig.js` applies that outline to the costume's own radii, at full strength on skin and softly under cloth, and carries it across knees and elbows. Edit the volume table and re-run it on the shipped scene:
+
+```powershell
+& $blender --background --factory-startup -t 3 assets/rig/Fighter.blend --python-exit-code 1 --python tools/blender/anatomy.py
+```
+
 `public/combat2/wardrobe.js` fits the garment to each costume, blends the captured paths with the guard and aligns the strike to the server's impact tick. The other limbs use inverse kinematics. Character expressions come from morph targets on the approved portrait surface. Test from the game camera on both sides. The back of the head only has silhouette and sampled hair colour.
 
 ## Rebuilding the reference scene
@@ -28,7 +34,7 @@ python tools/blender/capture.py
 & $blender --background --factory-startup -t 3 --python-exit-code 1 --python tools/blender/build.py
 ```
 
-Run `npm test` and `npm run test:duel`. After reviewing both poses, `npm run export:cast` writes character cards and pose sheets and `node scripts/check-home.mjs --build` updates thumbnails. These last two commands replace local artwork. Use them in an asset checkout only.
+Run `npm test` and `npm run test:duel`. After reviewing both poses, `npm run export:cast` writes pose sheets only. Selection illustrations stay separate. Run `node scripts/check-home.mjs --build` to update thumbnails. These last two commands replace local artwork. Use them in an asset checkout only.
 
 ## Motion credits
 

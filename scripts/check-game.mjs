@@ -17,7 +17,7 @@ try {
     p.setDefaultTimeout(6000)
     p.on('pageerror',e=>{errors.push(e.message);if(errors.length===1)console.error(e)})
     p.on('response',r=>{if(!r.ok())errors.push(r.url())})
-    await p.goto(origin+'/combat'+room)
+    await p.goto(origin+'/combat'+(room||'?mode=party'))
     await p.waitForSelector('.card')
     await p.evaluate(()=>document.fonts.ready)
     await p.waitForFunction(()=>Array.from(document.images).every(i=>i.complete))

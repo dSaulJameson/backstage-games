@@ -22,13 +22,9 @@ function picture(src,eager){
 function render(){
   if($('features').childElementCount)return
   const link=element('a')
-  link.href='/combat';link.className='poster'
-  link.append(picture('/previews/banner.webp',true),element('b','Comedy Combat'),element('small','FIGHTING'))
+  link.href='/combat';link.className='poster duel'
+  link.append(picture('/previews/combat2.webp',true),element('b','Comedy Combat'),element('small','1–4 PLAYERS'))
   $('features').append(link)
-  const preview=element('a')
-  preview.href='/combat2';preview.className='poster duel'
-  preview.append(picture('/previews/combat2.webp',true),element('b','Comedy Combat II'),element('small','3D PREVIEW'))
-  $('features').append(preview)
   posters.forEach(item=>{
     const button=element('button')
     button.className='poster'
