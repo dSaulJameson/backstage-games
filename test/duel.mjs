@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createDuel,stepDuel} from '../public/combat2/duel.js'
+import {canBreakCombo,createDuel,stepDuel} from '../public/combat2/duel.js'
 import {grapplePose,GRIP} from '../public/combat2/grapple.js'
 import {performanceFor} from '../public/combat2/motion.js'
 
@@ -247,6 +247,100 @@ test('Duel hitstop captures short presses for a punch, kick and signature cancel
     assert.equal(a.combo,first==='jay'?3:4)
     assert.ok(b.hp<215)
   }
+})
+
+test('A one-tick combo break in hitstop beats the special cancel, spending 60 with no bonus damage',()=>{
+  for(const side of [0,1]){
+    const s=ready()
+    const p=s.players[side],q=s.players[1-side]
+    p.x=side?5:-5
+    q.x=p.x*.75
+    advance(s,8,side?PUNCH:0,side?0:PUNCH)
+    assert.equal(canBreakCombo(s,p),false)
+    advance(s,17,side?KICK:0,side?0:KICK)
+    assert.equal(q.combo,2)
+    assert.ok(canBreakCombo(s,p))
+    const health=s.players.map(f=>f.hp)
+    p.energy=60
+    stepDuel(s,side?[SPECIAL,BLOCK|SPECIAL]:[BLOCK|SPECIAL,SPECIAL])
+    assert.ok(p.burstQueued)
+    const replay=JSON.parse(JSON.stringify(s))
+    for(const duel of [s,replay])advance(duel,duel.freeze+1)
+    assert.deepEqual(replay,s)
+    const event=s.events.at(-1)
+    assert.deepEqual([event.type,event.seat,event.dir,event.damage],['burst',side,side?-1:1,0])
+    assert.equal(p.energy,0)
+    assert.equal(q.combo,0)
+    assert.equal(canBreakCombo(s,p),false)
+    assert.equal(p.duration,q.duration)
+    advance(s,24)
+    assert.deepEqual(s.players.map(f=>f.hp),health)
+    assert.ok(Math.abs(q.x-p.x)>2&&Math.abs(p.x)<=5)
+    assert.deepEqual(s.players.map(f=>f.action),['idle','idle'])
+    assert.equal(s.events.filter(e=>e.type==='burst').length,1)
+  }
+})
+
+test('Aerial breaks preserve used jumps and require a fresh special tap during a close combo',()=>{
+  const s=fight('jay','luis')
+  const [a,b]=s.players
+  advance(s,8,PUNCH)
+  advance(s,17,KICK|JUMP,BLOCK|SPECIAL)
+  advance(s,11,0,BLOCK|SPECIAL)
+  assert.ok(a.y>0&&b.y>0&&canBreakCombo(s,b))
+  assert.equal(a.combo,2)
+  b.energy=59
+  stepDuel(s,[0,BLOCK])
+  stepDuel(s,[0,BLOCK|SPECIAL])
+  assert.equal(canBreakCombo(s,b),false)
+  assert.equal(a.combo,2)
+  b.energy=60
+  stepDuel(s,[0,BLOCK])
+  stepDuel(s,[0,BLOCK|SPECIAL])
+  assert.equal(s.events.at(-1).type,'burst')
+  assert.equal(a.jumps,1)
+  assert.ok(a.y>0&&b.y>0)
+  const far=ready(4.3,'luis')
+  advance(far,30,SPECIAL)
+  assert.equal(far.players[0].combo,2)
+  assert.equal(canBreakCombo(far,far.players[1]),false)
+})
+
+test('A trade cannot open a late break for the fighter with longer hitstun',()=>{
+  for(const side of [0,1]){
+    const s=ready()
+    const p=s.players[side],q=s.players[1-side]
+    q.combo=1
+    q.comboTime=37
+    p.energy=70
+    advance(s,5,side?KICK:0,side?0:KICK)
+    advance(s,8,side?0:PUNCH,side?PUNCH:0)
+    assert.equal(q.combo,2)
+    advance(s,s.freeze+15)
+    assert.equal(q.action,'idle')
+    assert.equal(p.action,'hit')
+    assert.equal(canBreakCombo(s,p),false)
+  }
+})
+
+test('The CPU can break only on its reaction tick, with the same cost and replayable roll',()=>{
+  const s=ready()
+  advance(s,8,PUNCH)
+  advance(s,17,KICK)
+  s.cpu=true
+  s.difficulty='hard'
+  s.think=3
+  const b=s.players[1]
+  advance(s,s.freeze+3)
+  assert.equal(s.think,0)
+  assert.ok(canBreakCombo(s,b))
+  const replay=JSON.parse(JSON.stringify(s))
+  const energy=b.energy
+  stepDuel(s)
+  stepDuel(replay,[0,PUNCH])
+  assert.deepEqual(s,replay)
+  assert.equal(s.events.at(-1).type,'burst')
+  assert.equal(b.energy,energy-60)
 })
 
 test('Duel chain tip draws the target in, close impacts launch, misses recover and insufficient energy rejects',()=>{

@@ -477,12 +477,25 @@ function drawCourse(g, s) {
   g.box(FELT.x0 - 18, FELT.y0 - 18, FELT.x1 - FELT.x0 + 36, FELT.y1 - FELT.y0 + 36, 20, '#7b4b2a', '#4f2e18', 3);
   g.box(FELT.x0 - 8, FELT.y0 - 8, FELT.x1 - FELT.x0 + 16, FELT.y1 - FELT.y0 + 16, 12, '#a66d3d');
   const felt = ctx.createLinearGradient(0, FELT.y0, 0, FELT.y1);
-  felt.addColorStop(0, '#79d3ad');
-  felt.addColorStop(1, '#5bb890');
+  felt.addColorStop(0, '#164736');
+  felt.addColorStop(.07, '#369663');
+  felt.addColorStop(.55, '#3ba972');
+  felt.addColorStop(1, '#1b7550');
   ctx.fillStyle = felt;
   ctx.fillRect(FELT.x0, FELT.y0, FELT.x1 - FELT.x0, FELT.y1 - FELT.y0);
-  ctx.fillStyle = '#ffffff10';
-  for (let x = FELT.x0; x < FELT.x1; x += 68) ctx.fillRect(x, FELT.y0, 34, FELT.y1 - FELT.y0);
+  ctx.save();
+  ctx.beginPath();ctx.rect(FELT.x0,FELT.y0,FELT.x1-FELT.x0,FELT.y1-FELT.y0);ctx.clip();
+  ctx.fillStyle='#ffffff0e';
+  for(const angle of [-.71,.71]){
+    ctx.save();ctx.translate(640,360);ctx.rotate(angle);
+    for(let x=-840;x<840;x+=114)ctx.fillRect(x,-820,57,1640);
+    ctx.restore();
+  }
+  ctx.restore();
+  for(const x of [FELT.x0-10,FELT.x1+10])for(let i=0;i<=6;i++){
+    const y=FELT.y0+(FELT.y1-FELT.y0)*i/6;
+    circle(ctx,x,y,6,'#5f341d');circle(ctx,x,y-1,4,'#ffdd90');
+  }
 }
 
 function drawZones(ctx, hole, t) {

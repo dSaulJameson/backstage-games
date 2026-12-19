@@ -54,7 +54,9 @@ export class Session {
     if(this.intro>0){this.intro--;this.previous=masks;return []}
     const {game,state}=this
     if(game.layout==='coop')state.players.forEach((p,i)=>{p.human=masks[i]!==CPU})
-    const inputs=masks.map((m,i)=>m===CPU ? game.bot(state,i,DT) : decode(m,this.previous[i]))
+    // Values above the CPU sentinel are one-shot board menu selections.
+    const inputs=masks.map((m,i)=>m===CPU ? game.bot(state,i,DT) :
+      m>CPU&&state.board ? {choice:m-CPU-1} : decode(m,this.previous[i]>CPU?0:this.previous[i]))
     this.previous=masks
     game.step(state,inputs,DT)
     this.ticks++

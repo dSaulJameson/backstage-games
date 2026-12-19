@@ -1,7 +1,8 @@
 import {enemyLook} from './enemies.js'
 import {specialTitles} from '../../special-titles.js'
 import {matchScale} from '../../powers.js'
-import {stops} from './index.js'
+import {stops,stats} from './index.js'
+import {stageImage} from '../../stages.js'
 import {ink,white,gold,red,cyan,colors,oval,rect,text,shape,line,grad,glow,star} from '../ring/art.js'
 
 const tags={
@@ -11,6 +12,8 @@ const tags={
 const look=(g,p)=>p.comic?g.fighterLook(p.comic,p.index):{
   ...enemyLook(p.type),color:red,style:1,seat:2,id:p.type}
 const beam=(c,x,y,w,h,color)=>shape(c,[x+6,y,x+w,y,x+w-6,y+h,x,y+h],color)
+const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+const lights=['#ff8929','#ffb146','#40d5dc','#f12f57','#50ffbe']
 function road(g,s,t){
   const c=g.ctx
   for(let j=s.stop;j<=Math.min(stops.length-1,s.stop+1);j++){
@@ -19,15 +22,31 @@ function road(g,s,t){
     c.save();c.translate(x,0)
     c.beginPath();c.rect(-.5,0,1281,720);c.clip()
     // Give the crowd its own plane above the three playable depth lanes.
-    c.scale(1,.88);g.drawStage(c,stops[j][0],t,g.preview)
+    const id=stops[j][0]
+    c.save()
+    c.scale(1,.88);g.drawStage(c,id,t,g.preview)
+    c.restore()
+    // Keep the wet reflections from each venue below the playable lanes.
+    const street=stageImage(id,g.preview)
+    if(street.naturalWidth){
+      const h=street.naturalHeight
+      c.drawImage(street,0,h*.785,street.naturalWidth,h*.215,0,457,1280,263)
+    }
+    for(let i=0;i<3;i++){
+      const x=164+i*456
+      c.save();c.translate(x,515);c.scale(1,1.7)
+      glow(c,0,0,153,lights[j]+'34')
+      c.restore()
+    }
     c.restore()
   }
-  rect(c,0,444,1280,276,grad(c,444,276,'#25193552','#382743ec','#110e23'))
+  rect(c,0,444,1280,276,grad(c,444,276,'#10062244','#100c216b','#110e23ba'))
   rect(c,0,454,1280,4,'#efcbcf6b')
   for(let i=-1;i<13;i++){
     const x=i*121-s.camera%121
     line(c,[x,459,x+(x-640)*.26,720],'#120e204e',3)
-    rect(c,x,652,71,5,'#ffcb584e')
+    shape(c,[x,654,x+74,654,x+76,660,x-1,660],'#ffc44478')
+    for(let j=0;j<8;j++)rect(c,x+(31*j)%64,654+j%6,4+j,1,'#1d0a20a1')
   }
   for(const y of [495,577,680])line(c,[0,y,1280,y],'#d9bbff18',2)
   for(let j=1;j<stops.length;j++){
@@ -48,17 +67,44 @@ function road(g,s,t){
     rect(c,x,y,18+i%8,2,'#b37dd03e')
   }
 }
+// Ground markers are drawn below the full cast so they never tint nearby faces.
+function floorMark(c,p){
+  const hero=!!p.comic, size=p.type==='booker'?1.28:hero?matchScale(p.comic.id):.91
+  const r=54*size
+  c.save();c.translate(p.x,p.y)
+  c.save();c.scale(1,.23);glow(c,0,0,r*1.66,'#070012e0');c.restore()
+  oval(c,0,0,r,11*size,'#02000889',hero?colors[p.index]:'#0a071650',hero?3:1)
+  if(hero){
+    c.scale(p.dir,1)
+    shape(c,[r-4,-7,r+15,0,r-4,7],colors[p.index],ink,1.5)
+  }else if(p.wind){
+    const spec=stats[p.type],u=1-p.wind/spec.tell
+    const color=u>.72?'#ff3946':'#ff873d'
+    c.scale(p.dir,1)
+    if(p.type==='booker'){
+      oval(c,0,0,216,123,color+'33',color,2)
+      oval(c,0,0,216*u,123*u,color+'38',color,3)
+    }else{
+      // The review travels for 111 ticks and can strike within 54px.
+      const reach=p.type==='stag'?374:p.type==='critic'?334*111/60+54:spec.reach+17
+      const lane=p.type==='critic'?60:56
+      shape(c,[0,-lane,reach-18,-lane,reach,0,reach-18,lane,0,lane],color+'29',color+'a8',2)
+      c.save();c.clip()
+      rect(c,0,-lane,reach*u,lane*2,color+'38')
+      for(let k=-44;k<reach;k+=45){
+        const x=k+(reduced?.matches?0:45*u)
+        line(c,[x,-lane,x+22,0,x,lane],color+'92',6)
+      }
+      c.restore()
+    }
+  }
+  c.restore()
+}
 function actor(g,p,t){
   const c=g.ctx, hero=!!p.comic, color=hero?colors[p.index]:red
   const size=p.type==='booker'?1.28:hero?matchScale(p.comic.id):.91, f=look(g,p)
   const progress=Math.min(1,p.age/p.length)
   const floor=p.y-p.z
-  oval(c,p.x,p.y,54*size,11*size,'#02000889',hero?color+'bb':'#0a071650',2)
-  if(p.wind){
-    const space={critic:540,filmer:307,stag:364,heckler:125}[p.type]
-    if(space)oval(c,p.x+p.dir*space/2,p.y,space/2,30,'#fa255737','#ff345a94')
-    else oval(c,p.x,p.y,215,105,'#fa25572e',red)
-  }
   c.save()
   if(p.inv&&p.hp&&p.inv%7<2)c.globalAlpha=.65
   c.translate(p.x,floor)
@@ -86,25 +132,43 @@ function actor(g,p,t){
     }
     return
   }
-  const y=floor-204*size-(hero&&size<1?8:0)
+  if(!hero&&p.type==='filmer'&&p.action!=='hit'){
+    c.save();c.translate(p.x+49*p.dir,floor-132);c.rotate(.07*p.dir)
+    rect(c,-10,-20,24,40,ink);rect(c,-7,-17,18,34,cyan);oval(c,0,-11,4,4,red)
+    c.restore()
+  }
+}
+function label(c,p,t,placed,camera){
+  if(!p.hp)return
+  const hero=!!p.comic,color=hero?colors[p.index]:red
+  const size=p.type==='booker'?1.28:hero?matchScale(p.comic.id):.91
+  const span=hero?24:p.wind?74:52
+  const center=Math.max(camera+span,Math.min(camera+1280-span,p.x))
+  const base=p.y-p.z-204*size-(hero&&size<1?8:0)
+  let y=base
+  // Stack nameplates above busy scrums without pushing an actor out of its lane.
+  for(const r of placed){
+    if(Math.abs(center-r.x)<span+r.span&&Math.abs(y-r.y)<r.h)y=r.y-r.h
+  }
+  placed.push({x:center,y,span,h:p.wind?51:34})
+  placed.sort((a,b)=>b.y-a.y)
+  y=Math.max(137,y)
+  if(base-y>24&&hero)line(c,[p.x,base-6,center,y],color+'90',2)
+  c.save();c.translate(center-p.x,0)
   if(hero){
     shape(c,[p.x-23,y-28,p.x+23,y-28,p.x+18,y-5,p.x+5,y-5,p.x,y+2,p.x-5,y-5,p.x-23,y-5],color,ink,3)
     text(c,'P'+(p.index+1),p.x,y-16,17,37,ink)
   }else{
     const x=p.x, boss=p.type==='booker'
-    if(p.type==='filmer'&&p.action!=='hit'){
-      c.save();c.translate(x+49*p.dir,floor-132);c.rotate(.07*p.dir)
-      rect(c,-10,-20,24,40,ink);rect(c,-7,-17,18,34,cyan);oval(c,0,-11,4,4,red)
-      c.restore()
-    }
     if(p.wind){
       const w=146
-      const z=y-32+Math.sin(t*27)*1.7
+      const z=y-29+(reduced?.matches?0:Math.sin(t*27)*1.7)
       beam(c,x-w/2,z-18,w,34,white)
       text(c,tags[p.type][1],x,z,21,w-19,ink)
     }else if(!p.stunnedBy)text(c,tags[p.type][0],x,y-19,17,120,boss?gold:white,4)
     rect(c,x-41,y-6,82,9,ink);rect(c,x-39,y-4,78*p.hp/p.max,5,boss?gold:red)
   }
+  c.restore()
 }
 function effect(g,e,t){
   const c=g.ctx,u=e.age/e.life
@@ -131,6 +195,7 @@ function hud(g,s,t,titles){
     if(!g.bust?.(c,p.comic.id,x+41,89,71))g.head(c,p.comic.id,x+41,53,67)
     text(c,'P'+(p.index+1)+'   '+p.comic.name.toUpperCase(),x+82,34,24,w-99,white,0,'left')
     rect(c,x+82,51,w-104,14,'#563143')
+    if(p.trail>p.hp)rect(c,x+82,51,(w-104)*p.trail/p.max,14,white)
     rect(c,x+82,51,(w-104)*p.hp/p.max,14,color)
     rect(c,x+82,71,w-104,8,'#38304e')
     rect(c,x+82,71,(w-104)*p.energy/100,8,p.energy>=40?gold:cyan)
@@ -150,16 +215,27 @@ function hud(g,s,t,titles){
     text(c,line,0,0,49,410,gold)
     c.restore()
   }
-  rect(c,0,682,1280,38,'#0b0919ed')
+  rect(c,0,678,1280,42,'#0b0919ed')
+  rect(c,0,678,1280,2,lights[s.stop]+'b0')
   text(c,(s.stop+1)+' / 5   '+stops[s.stop][1].toUpperCase(),19,701,21,319,white,0,'left')
-  for(let i=0;i<5;i++)beam(c,446+i*79,696,72,11,i<=s.stop?gold:'#595070')
-  text(c,'SCORE   '+s.players.reduce((n,p)=>n+p.points,0),1254,701,24,260,gold,0,'right')
+  if(s.streak>=2){
+    const tint=s.multiplier===4?gold:cyan
+    beam(c,406,681,468,39,'#292039')
+    text(c,(s.players.length===1?'':'TEAM  ')+s.streak+'  HITS',432,700,25,176,white,0,'left')
+    rect(c,614,693,152,12,ink)
+    rect(c,614,693,152*s.streakTime/120,12,tint)
+    for(let i=1;i<4;i++)rect(c,614+38*i,693,2,12,ink)
+    text(c,'×'+s.multiplier,818,701,29,68,tint)
+  }else{
+    for(let i=0;i<5;i++)beam(c,446+i*79,696,72,11,i<=s.stop?gold:'#595070')
+  }
+  text(c,'SCORE   '+s.players.reduce((n,p)=>n+p.points,0).toLocaleString('en-US'),1254,701,24,260,gold,0,'right')
 }
 export function draw(g,s){
   const c=g.ctx,t=s.tick/60
   road(g,s,t)
   c.save()
-  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const still=reduced?.matches
   if(s.shake&&!still)c.translate(Math.sin(t*140)*s.shake,Math.cos(t*130)*s.shake)
   const casts=s.players.filter(p=>p.action==='special')
   const active=casts.filter(p=>p.age<23)
@@ -182,8 +258,13 @@ export function draw(g,s){
     oval(c,d.x,d.y-24+Math.sin(t*6)*4,19,19,'#12ce88',ink,3)
     text(c,'+',d.x,d.y-23+Math.sin(t*6)*4,33,33,white)
   }
-  for(const p of [...s.players,...s.enemies].sort((a,b)=>a.y-b.y))actor(g,p,t)
+  const cast=[...s.players,...s.enemies].sort((a,b)=>a.y-b.y)
+  for(const p of cast)floorMark(c,p)
+  for(const p of cast)actor(g,p,t)
   for(const e of s.effects)effect(g,e,t)
+  const placed=[]
+  for(const p of s.players)label(c,p,t,placed,s.camera)
+  for(const p of s.enemies)label(c,p,t,placed,s.camera)
   c.restore()
   hud(g,s,t,titles)
 }

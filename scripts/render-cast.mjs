@@ -49,7 +49,7 @@ try{
       }
       const sheet=document.createElement('canvas')
       const g=sheet.getContext('2d')
-      const dim=240
+      const dim=352
       sheet.width=dim*4;sheet.height=dim*6
       view(dim,dim,.185,1.52,3.93)
       const frames=[['idle',0],['idle',0,.64],['punch',.34],['win',1],
@@ -75,7 +75,7 @@ try{
         }
       }
       scene.remove(rig.root);rig.dispose?.()
-      return sheet.toDataURL('image/webp',.83)
+      return sheet.toDataURL('image/webp',.88)
     }
   })
   const filter=process.argv.slice(2)

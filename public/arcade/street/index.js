@@ -8,7 +8,7 @@ export const stops=[
   ['store','The Comedy Store','critic','stag'],
   ['mothership','Comedy Mothership','critic','booker']
 ]
-const stats={
+export const stats={
   heckler:{hp:36,speed:2.5,reach:113,tell:29,cost:11},
   filmer:{hp:28,speed:2.9,reach:285,tell:44,cost:10},
   stag:{hp:53,speed:2,reach:340,tell:39,cost:18},
@@ -55,7 +55,8 @@ function create({participants,roster,rng}){
     revive:0,chain:0,buffer:0
   }))
   const s={players,rng,enemies:[],events:[],effects:[],drops:[],camera:0,stop:0,
-    wave:0,tick:0,shake:0,go:false,finished:false,ranking:null,score:0}
+    wave:0,tick:0,shake:0,go:false,finished:false,ranking:null,
+    streak:0,streakTime:0,best:0,multiplier:1}
   spawn(s)
   return s
 }
@@ -75,7 +76,17 @@ function hit(s,p,q,damage,kind,force=0,lift=0){
   q.vz=lift*(isBoss?.48:1)
   q.wind=q.charge=0
   q.cooldown=18
-  p.points+=damage*5
+  // A crew shares a two-second combo window. The player who lands the
+  // hit gets the points, but even an assist can push the whole team up a tier.
+  s.streakTime=120
+  s.best=Math.max(s.best,++s.streak)
+  const tier=Math.min(4,1+Math.floor(s.streak/5))
+  if(tier>s.multiplier){
+    for(const ally of s.players)if(alive(ally))ally.energy=Math.min(100,ally.energy+5)
+    event(s,'bonus',q.x)
+  }
+  s.multiplier=tier
+  p.points+=damage*5*tier
   if(kind==='drain')p.hp=Math.min(p.max,p.hp+12)
   if(kind==='punch'||kind==='kick')p.energy=Math.min(100,p.energy+9)
   s.shake=kind==='punch'?3:6
@@ -86,7 +97,7 @@ function hit(s,p,q,damage,kind,force=0,lift=0){
   }else{
     pose(q,'ko',24)
     p.kos++
-    p.points+=200
+    p.points+=200*tier
     fx(s,p,'ko',q.x,q.y-86,23)
     if(s.rng()<.19)s.drops.push({x:q.x,y:q.y,life:630})
   }
@@ -242,18 +253,29 @@ function projectiles(s){
 }
 function finish(s,win){
   s.finished=true;s.win=win
-  s.ranking=s.players.map((p,index)=>({index,place:1,stat:p.kos+' KOs · '+p.points+' pts'}))
+  s.ranking=s.players.map((p,index)=>({index,place:1,stat:p.kos+' KOs · '+p.points+' pts · '+s.best+' hit streak'}))
 }
 function step(s,inputs){
   if(s.finished)return
   s.tick++
+  if(s.streakTime>0&&--s.streakTime===0){s.streak=0;s.multiplier=1}
   if(s.shake)s.shake--
   if(s.banner)s.banner--
   s.players.forEach((p,i)=>player(s,p,inputs[i]))
+  for(const p of s.players)p.trail=Math.max(p.hp,(p.trail??p.hp)-.7)
   const base=s.stop*1280
   // The leading player pulls the shared camera. Keep slower allies in frame.
   const lead=Math.max(...s.players.filter(alive).map(p=>p.x))
   if(s.go)s.camera=clamp(lead-585,s.camera,base+1280)
+  // Ease overlapping allies apart along the lane. Don't displace a revive,
+  // launch, or a signature during its active frames.
+  for(const p of s.players)for(const q of s.players){
+    if(p.index>=q.index||!alive(p)||!alive(q)||p.z||q.z||p.lock||q.lock)continue
+    const dx=q.x-p.x
+    if(Math.abs(dx)>=79||Math.abs(p.y-q.y)>=39)continue
+    const shift=Math.min(2,(79-Math.abs(dx))*.5)*(Math.sign(dx)||1)
+    p.x-=shift;q.x+=shift
+  }
   for(const p of s.players)p.x=clamp(p.x,s.camera+62,s.camera+1218)
   for(const q of s.enemies){
     enemy(s,q)
@@ -315,7 +337,7 @@ export const street={
   id:'hecklers',name:'Heckler Havoc',layout:'coop',minPlayers:1,maxPlayers:4,duration:600,
   blurb:'Get your crew to the show. Clear five club streets and take down the crooked booker.',
   howTo:['Move across the street and line up with your rivals. Hold A to string hits together.',
-    'Jump over attacks. Spend 40 hype on your signature move.',
+    'Jump over danger. Spend 40 hype on a special. Chain team hits within 2 seconds for up to 4× points.',
     'Stand by a fallen teammate to revive them. Follow GO to the next club.'],
   controls:{move:'Move',a:'Combo',b:'Jump',c:'Special'},
   create,step,bot,draw

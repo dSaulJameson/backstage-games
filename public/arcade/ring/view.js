@@ -1,6 +1,7 @@
 import {ink,white,red,colors,gold,project,shape,oval,star,rect,glow,unit,text,pi,grad} from './art.js'
 import {backdrop,front} from './venue.js'
 import {wrestle} from './wrestler.js'
+import {countBeat} from './index.js'
 
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 function spotlight(c,x,y,w,h,color){
@@ -10,8 +11,7 @@ function spotlight(c,x,y,w,h,color){
   c.restore()
 }
 
-function showtime(c,s,thrower,slam){
-  const t=s.t
+function showtime(c,t,thrower,slam){
   const vignette=c.createRadialGradient(640,444,146,640,444,703)
   vignette.addColorStop(0,'#30125100');vignette.addColorStop(1,'#100827c8')
   rect(c,-10,95,1300,639,vignette)
@@ -66,10 +66,15 @@ function hud(g,s) {
     c.restore()
     text(c,'P'+(p.index+1)+'   '+p.name.toUpperCase(),x+72,30,23,w-86,white,0,'left')
     rect(c,x+71,47,w-91,15,'#3c3546')
+    if(p.trail>p.hp)rect(c,x+71,47,(w-91)*p.trail/100,15,white)
     rect(c,x+71,47,(w-91)*p.hp/100,15,color)
     for(let i=1;i<5;i++)rect(c,x+71+(w-91)*i/5,47,2,15,ink)
     rect(c,x+71,70,w-156,6,'#3c3546')
     rect(c,x+71,70,(w-156)*p.hype/100,6,gold)
+    if(p.hype===100&&!reduced?.matches){
+      const u=x+72+(w-166)*(s.t%1)
+      shape(c,[u-2,76,u+2,70,u+8,70,u+4,76],white)
+    }
     text(c,p.hype===100?'FINISHER':'HYPE',x+w-52,74,15,59,p.hype===100?gold:white)
   }
   shape(c,[578,6,702,6,687,88,640,103,593,88],ink,gold,3)
@@ -122,35 +127,59 @@ function badge(c,p){
 }
 function count(c,p,s){
   const q=s.players[p.other],x=s.players.filter(r=>r.action==='pin').length===1?640:p.index<s.players.find(r=>r!==p&&r.action==='pin').index?373:907
+  const beat=countBeat(p),timed=q.timedAt===p.count
   shape(c,[x-160,117,x+168,117,x+156,213,x-172,213],ink,colors[p.index],3)
   text(c,'P'+(p.index+1)+' PIN',x-95,144,23,93,colors[p.index])
   for(let i=0;i<3;i++)star(c,x-128+i*33,180,14,i<p.count?gold:'#534a66')
-  text(c,'P'+(q.index+1)+'   TAP  A  TO ESCAPE',x+53,148,20,180,white)
+  text(c,timed?'ON BEAT!   +2':beat>=.77?'P'+(q.index+1)+'   A NOW!':'P'+(q.index+1)+'   TAP  A  TO ESCAPE',x+53,148,20,180,timed||beat>=.77?gold:white)
   rect(c,x-35,172,177,13,'#3c384b')
   rect(c,x-35,172,177*q.taps/q.needed,13,colors[q.index])
   for(let j=1;j<q.needed;j++)rect(c,x-35+j*177/q.needed,172,1,13,ink)
+  rect(c,x-146,197,286,7,'#49445e')
+  rect(c,x+74,197,66,7,timed?colors[q.index]:gold)
+  rect(c,x-146,197,286*beat,7,'#ffffff75')
+  rect(c,x-149+286*beat,193,6,15,white)
+  if(p.count>0){
+    const k=reduced?.matches?0:unit(1-beat*3)
+    text(c,String(p.count)+'!',x,250,56+k*20,109,gold,8)
+  }
 }
 export function draw(g,s){
   const c=g.ctx,t=s.t
   c.save()
   const thump=s.effects.find(e=>e.style==='hit'&&e.life<.18)
   const thrower=s.players.find(p=>p.action==='toss')
+  const pin=s.players.find(p=>p.action==='pin')
   const slam=s.effects.find(e=>e.style==='hit'&&e.word&&e.life<.48)
   // Move the ring under the broadcast overlay. Keep the outer ropes and
   // bystanders in shot when a second pair of wrestlers is still playing.
-  if(thrower&&!reduced?.matches){
-    const [x,y]=project(thrower.x,thrower.z)
-    const amount=Math.sin(unit(thrower.elapsed/.72)*pi)**2
-    const zoom=1+amount*(s.players.length===2?.21:.077)
-    const pivotX=Math.min(905,Math.max(375,x)),pivotY=Math.min(481,Math.max(260,y-152))
+  const focus=thrower||pin
+  if(focus&&!reduced?.matches){
+    const [x,y]=project(focus.x,focus.z)
+    const amount=thrower?Math.sin(unit(thrower.elapsed/.72)*pi)**2:unit(pin.elapsed*3)
+    const zoom=1+amount*(s.players.length===2 ? (thrower ? .19 : .31) : .067)
+    const pivotX=Math.min(1090,Math.max(190,x)),pivotY=thrower?Math.max(180,y-260):Math.min(622,y+48)
     c.translate(pivotX,pivotY);c.scale(zoom,zoom);c.translate(-pivotX,-pivotY)
   }
   if(thump&&!reduced?.matches){
     const k=unit(1-thump.life/.18)*(thump.word?7:3)
     c.translate(k*Math.sin(t*90),k*Math.cos(t*107))
   }
-  backdrop(c,t)
-  showtime(c,s,thrower,slam)
+  const clock=reduced?.matches?0:t
+  backdrop(c,g,s,clock)
+  showtime(c,clock,thrower,slam)
+  if(pin&&!thrower){
+    const [x,y]=project(pin.x,pin.z)
+    const level=unit(pin.elapsed*4)
+    c.save();c.globalAlpha=level
+    rect(c,-8,0,1296,728,'#0a052754')
+    spotlight(c,x,y-48,264,172,'#ffe5acb5')
+    if(pin.count&&!reduced?.matches){
+      const k=countBeat(pin)
+      oval(c,x,y,86+k*210,24+k*56,'#fffaff14',gold,6*(1-k))
+    }
+    c.restore()
+  }
   for(const p of s.players){
     const [x,y]=project(p.x,p.z)
     spotlight(c,x,y,112,24,'#100920e3')
@@ -166,7 +195,7 @@ export function draw(g,s){
   c.restore()
   hud(g,s)
   for(const e of s.effects)if(e.style==='throw'&&e.life<.69){
-    const right=e.x>0
+    const right=e.x<0
     const x=right?958:322
     shape(c,[x-152,106,x+158,106,x+146,150,x-160,150],ink,colors[e.index],3)
     text(c,e.word.toUpperCase(),x,130,27,275,gold)

@@ -511,14 +511,30 @@ export default {
 function drawArena(g) {
   const {ctx}=g;
   g.background('mg_boxing_bg', '#261e46');
-  oval(ctx, CX, CY + 14, R0 + 40, (R0 + 40) * K, '#8d9bd0');
+  for(const [dy,r,color] of [[23,36,'#080b1e'],[14,35,'#4c63bf'],[12,33,'#161337'],[4,30,'#e7c270'],[0,28,'#233355']]){
+    oval(ctx,CX,CY+dy,R0+r,(R0+r)*K,color);
+  }
+  for(let i=0;i<72;i++){
+    const a=TAU*i/72;
+    circle(ctx,CX+Math.cos(a)*(R0+16),CY+Math.sin(a)*(R0+16)*K,4,i%6<3?'#fff2bb':'#7be3ff');
+  }
   const floor = ctx.createRadialGradient(CX, CY - 40, 40, CX, CY, R0);
-  floor.addColorStop(0, '#ffffff');
-  floor.addColorStop(1, '#dfe6fb');
+  floor.addColorStop(0, '#b4e5fa');
+  floor.addColorStop(.55, '#8fbee0');
+  floor.addColorStop(1, '#42639f');
   ctx.fillStyle = floor;
   ctx.beginPath();
   ctx.ellipse(CX, CY, R0, R0 * K, 0, 0, TAU);
   ctx.fill();
+  ctx.save();ctx.translate(CX,CY);ctx.scale(1,K);
+  for (const r of [133,142,R0-26]){
+    ctx.beginPath();ctx.arc(0,0,r,0,TAU);
+    ctx.lineWidth=4;ctx.strokeStyle='#fff9d861';ctx.stroke();
+  }
+  ctx.rotate(-.13);
+  g.text('GLOVE RIOT',0,0,{size:52,color:'#23498566'});
+  for(const sign of [-1,1])g.text('★  ★  ★',0,sign*59,{size:25,color:'#28528a66'});
+  ctx.restore();
   drawRope(ctx, R0, 0);
 }
 

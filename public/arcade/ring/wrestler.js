@@ -128,9 +128,11 @@ export function wrestle(g,s,p){
   if(pin){c.translate(4,25);c.rotate(tilt)}
   c.translate(0,88)
   const crouch=lock?16:tossing?29-lift*50:a==='recover'?unit(1-u*3.4)*27:0
-  const hy=-75+crouch*.6+(run?-Math.abs(walk)*6:Math.sin(s.t*6+p.index)*1.8)
-  const x=lock?-5:tired?-17:tossing?14-lift*22:run?9:jab*14
-  const y=hy-33+crouch*.38
+  const ready=!(run||tossing||sweep||lock||tired||jab||pin)
+  const breath=ready?Math.sin(s.t*5+p.index*2.3):0
+  const hy=-80+crouch*.6+(run?-Math.abs(walk)*6:breath*2.4)
+  const x=lock?-5:tired?-17:tossing?14-lift*22:run?9:jab*14+breath*4
+  const y=hy-39+crouch*.38
   if(f.detail==='varsity'){
     c.save();c.translate(x,y)
     const sway=walk*5+Math.sin(s.t*4)*2
@@ -142,15 +144,15 @@ export function wrestle(g,s,p){
     c.restore()
   }
   const hooks=touch?18:tumble?15:0
-  const rear=[-32-walk*34,-10-Math.max(walk*25,0)-hooks]
-  const fore=[34+walk*34,-10+Math.min(walk*22,0)-hooks]
-  leg(c,f,p,[-13,hy],[-23-walk*20,hy+27],rear)
-  leg(c,f,p,[12,hy],[29+walk*15,hy+24-hooks],fore)
+  const rear=[-42-walk*34,-8-Math.max(walk*25,0)-hooks]
+  const fore=[38+walk*34,-8+Math.min(walk*22,0)-hooks]
+  leg(c,f,p,[-12,hy],[-28-walk*20,hy+31],rear)
+  leg(c,f,p,[12,hy],[37+walk*15,hy+29-hooks],fore)
   const reach=lock||tossing?52-lift*46:a==='rush'?97:run?48-walk*19:52+jab*57
-  const up=tossing?-32-lift*34:lock?-10:tired?7:run?walk*16-8:-22+jab*23
+  const up=tossing?-32-lift*34:lock?-10:tired?7:run?walk*16-8:-22+jab*23+breath*5
   arm(c,f,p,[x+13,y-7],[x+34+jab*22,y+11+up*.55],[x+reach,y+up])
-  c.save();c.translate(x,y);c.scale(f.build,1)
-  shape(c,[-21,-15,-4,-24,20,-18,26,-7,19,22,22,36,0,45,-23,36,-18,14,-24,-4],f.shirt,ink,3)
+  c.save();c.translate(x,y);c.scale(f.build*1.1,1.1)
+  shape(c,[-24,-12,-6,-23,12,-22,23,-16,28,-5,25,6,19,22,22,36,0,45,-23,36,-19,16,-26,0],f.shirt,ink,3)
   const light=c.createLinearGradient(-23,0,23,0)
   light.addColorStop(0,'#7eeaffc7');light.addColorStop(.18,'#16091b74')
   light.addColorStop(.65,'#ffefdf31');light.addColorStop(1,'#ff7d5475')
@@ -190,10 +192,10 @@ export function wrestle(g,s,p){
   oval(c,3,26,11,8,p.hype>=100?gold:color,ink)
   star(c,3,26,6,white)
   c.restore()
-  arm(c,f,p,[x-17*f.build,y-8],[x-(lock?9:21)+(tossing?lift*8:0),y+19-lift*33],
-    lock?[x+32,y+8]:tossing?[x+20-lift*48,y-8-lift*39]:tumble||flat?[x-41,y+19]:[x-5-jab*29+walk*13,y-10+walk*18],true)
-  c.translate(x+(lock?-3:6),y-46)
+  arm(c,f,p,[x-21*f.build,y-9],[x-(lock?9:27)+(tossing?lift*8:0),y+18-lift*33],
+    lock?[x+32,y+8]:tossing?[x+20-lift*48,y-8-lift*39]:tumble||flat?[x-41,y+19]:[x-3-jab*29+walk*13,y-12+walk*18-breath*3],true)
+  c.translate(x+(lock?-3:6),y-42)
   c.rotate((tired?-.34:lock?.18:run?.13:jab*.22)+Math.sin(s.t*5+p.index)*.025)
-  g.head(c,p.character,0,-2,64+Math.min(8,(f.build-.86)*16))
+  g.head(c,p.character,0,-2,55+Math.min(6,(f.build-.86)*14))
   c.restore()
 }

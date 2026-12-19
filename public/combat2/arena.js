@@ -179,7 +179,7 @@ export async function setupArena(canvas){
     const motion=!reduced.matches
     const dt=clamp(time-last,0,.08)
     last=time
-    const hit=state.events.findLast(e=>['hit','ko','parry','tech'].includes(e.type)&&e.age<14)
+    const hit=state.events.findLast(e=>['hit','ko','parry','tech','burst'].includes(e.type)&&e.age<14)
     const force=hit?Math.pow(1-hit.age/14,2)*(hit.move==='punch'?.58:1):0
     const superMove=state.players.find(p=>p.action==='special')
     const charge=superMove?Math.sin(Math.min(1,superMove.progress*1.65)*PI):0
@@ -235,7 +235,7 @@ export async function setupArena(canvas){
     if(star)cy=(tiny(star)?.58:1.83)+star.y
     const shake=motion?force*.052:0
     const heavy=hit?.move==='special'||hit?.move==='throw'||hit?.type==='ko'
-    const frame=height*(motion?1-(heavy?.112:.035)*force-.048*charge:1)
+    const frame=height*(hit?.type==='burst'&&motion?1+.115*force:motion?1-(heavy?.112:.035)*force-.048*charge:1)
     camera.fov=2*Math.atan(frame/26)*180/PI
     const arc=grapple?grapple.dir*spin*(2.3-5.1*grapple.progress):charge*(superMove?.dir||0)*1.23
     orbit=motion?orbit+(arc-orbit)*follow:0

@@ -325,16 +325,8 @@ export default {
 
 function drawYard(g, s) {
   const { ctx } = g, n = s.players.length;
-  const art = g.image('mg_beans_bg');
-  if (art) ctx.drawImage(art, -s.camX * 0.18, 0, g.w * 1.14, g.h);
-  else {
-    const sky = ctx.createLinearGradient(0, 0, 0, 390);
-    sky.addColorStop(0, '#1d4fb8');
-    sky.addColorStop(1, '#9aa8f0');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, g.w, 390);
-    ctx.fillStyle = '#c9d2fb';
-    ctx.fillRect(0, 384, g.w, g.h - 384);
+  g.background('mg_beans_bg','#1d4fb8');
+  {
     const off = -(s.camX * 0.18) % 160;
     for (let x = off - 160; x < g.w + 160; x += 160) {
       g.box(x - 8, 318, 16, 60, 5, '#8a5530');

@@ -69,6 +69,16 @@ export function createArcade(roster,codeFor,send){
       return attach(ws,r,seat,character??m.character)
     }
     if(m.type==='leave')return leave(ws)
+    if(m.type==='choice'){
+      // The client only sends an index into the server's pending menu. Never
+      // accept client-supplied trades, die rolls or amounts.
+      const run=r.session,s=run?.state
+      if(!run||run.intro||run.rest||run.done||!s.board?.prompt||!s.options||s.delay||s.promptId!==m.promptId)return
+      if(r.seats[s.board.prompt.player]!==ws.player)return
+      if(m.index!=='auto'&&(!Number.isInteger(m.index)||!s.options[m.index]))return
+      ws.player.choice??=m.index
+      return
+    }
     if(m.type==='input'){
       if(r.session && Number.isInteger(m.value)&&m.value>=0&&m.value<CPU){
         ws.player.taps|=m.value&~ws.player.mask&112
@@ -96,7 +106,7 @@ export function createArcade(roster,codeFor,send){
     }
     if(m.type==='start'){
       const config={...settings(r),seed:randomInt(2**32)}
-      for(const p of r.seats)p.mask=p.taps=0
+      for(const p of r.seats){p.mask=p.taps=0;p.choice=null}
       r.session=new Session(catalog,roster,config)
       all(r,{type:'start',config})
     }
@@ -107,8 +117,9 @@ export function createArcade(roster,codeFor,send){
       if(!run||run.done)continue
       try{
         const masks=r.seats.map(p=>{
-          const m=p.socket?p.mask|p.taps:CPU
-          p.taps=0
+          // Auto-pick is identical to the C button for all peers.
+          const m=!p.socket?CPU:p.choice==='auto'?64:p.choice!=null?CPU+1+p.choice:p.mask|p.taps
+          p.taps=0;p.choice=null
           return m
         })
         run.advance(masks)

@@ -36,15 +36,17 @@ export function fitShirt(parent,material,kit){
     for(let i=0;i<=n;i++){
       const k=(i%n)*5, a=Math.PI*2*(i/n-.5)
       const rawY=row[k+1]*.001
-      const y=luis&&j<5?.092+rawY*.39:jay&&j<3?rawY*.57:rawY
+      const highHem=luis||kit.detail==='varsity'
+      const y=highHem&&j<5?.092+rawY*.39:jay&&j<3?rawY*.57:rawY
       const waist=1-smooth(Math.abs(y-.315),.045,.29)
       const bulk=jay||luis?0:(build-1)*.17+.025
-      const tuck=luis&&j<5?.81:1
+      const tuck=highHem&&j<5?(luis?.81:.94):1
       const w=(fitted?-.033:bulk)*waist+(fitted?.034*(1-smooth(y,.01,.19)):0)
       const d=(fitted?-.015:bulk)*waist+(fitted?.046*smooth(y,.46,.64)*(1-smooth(y,.71,.83)):0)
       positions.push(row[k]*.001*width*tuck*(jay?looseX[j]:1)+w*Math.sin(a),y,
         (jay?.034:.012)+row[k+2]*.001*width*tuck*(jay?looseZ[j]:1)+d*Math.cos(a))
-      uv.push(.5+a/(jay||luis?2.96:3.69),Math.max(0,Math.min(1,(y-.032)/.861)))
+      const hem=highHem?.071:.032
+      uv.push(.5+a/(jay||luis?2.96:3.69),Math.max(0,Math.min(1,(y-hem)/(.893-hem))))
       joints.push(0,1,2,0)
       weights.push(row[k+3]*.001,row[k+4]*.001,(1000-row[k+3]-row[k+4])*.001,0)
       if(i&&j){

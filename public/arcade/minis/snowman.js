@@ -335,7 +335,7 @@ function drawSnowLayer(g, s) {
     const x = k % GW, y = (k - x) / GW;
     lc.clearRect(x, y, 1, 1);
     if (v < 1) {
-      lc.fillStyle = `rgba(122,146,98,${((1 - v) * 0.78).toFixed(3)})`;
+      lc.fillStyle = `rgba(58,101,161,${((1 - v) * 0.78).toFixed(3)})`;
       lc.fillRect(x, y, 1, 1);
     } else if (v > 1.02) {
       lc.fillStyle = `rgba(255,255,255,${Math.min(1, (v - 1) * 1.4).toFixed(3)})`;

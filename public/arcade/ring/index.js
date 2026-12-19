@@ -10,6 +10,9 @@ const attached=p=>p.other!==null
 const free=p=>p.action==='ready'
 const trio=['Belly to belly','Snap suplex','Powerbomb']
 const countTime=2.16
+// Briefly opening the escape window before the referee's hand lands rewards
+// rhythm. Read the coverer's clock, shared with the visible countdown.
+export const countBeat=p=>clamp(p.elapsed/(countTime/3)-p.count,0,1)
 
 function enter(p,action,other=null) {
   p.action=action
@@ -96,6 +99,7 @@ function cover(s,p,q){
   q.taps=0
   q.needed=3+Math.floor((100-q.hp)*.11)
   q.lastTap=-1
+  q.timedAt=-1
   p.count=0
   mark(s,p,'COVER!','pin')
 }
@@ -211,7 +215,14 @@ function update(s,p,input,dt){
     case 'pinned':
       if(input.a&&t-p.lastTap>=.085){
         p.lastTap=t
-        if(++p.taps>=p.needed){
+        const timed=countBeat(q)>=.77&&p.timedAt!==q.count
+        if(timed){
+          p.timedAt=q.count
+          p.hype=Math.min(100,p.hype+8)
+          s.events.push({type:'bonus',index:p.index,x:640+p.x})
+        }
+        p.taps=Math.min(p.needed,p.taps+(timed?2:1))
+        if(p.taps>=p.needed){
           mark(s,p,'KICK OUT!','save')
           enter(q,'stun')
           q.vx=-q.face*460
@@ -229,6 +240,7 @@ function step(s,inputs,dt) {
   s.effects=s.effects.filter(e=>(e.life+=dt)<.75)
   for(const p of s.players){
     p.elapsed+=dt
+    p.trail=Math.max(p.hp,(p.trail??p.hp)-dt*35)
     p.cool=Math.max(0,p.cool-dt)
     p.counter=Math.max(0,p.counter-dt)
   }
@@ -304,7 +316,7 @@ export const games=[{
   blurb:'Hit the ropes, slam your rivals and score a three-count.',
   howTo:[
     'B grabs a nearby rival, then throws them. Tap C when grabbed to reverse.',
-    'Use B beside a fallen rival to pin. Tap A repeatedly to kick out.',
+    'B pins a fallen rival. Tap A to escape. Hit the gold beat for a double tap and extra hype.',
     'First pin wins! At the bell, damage, slams and remaining health decide.'
   ],
   controls:{move:'Move',a:'Strike / tap to escape',b:'Grapple / pin',c:'Run ropes / reverse'},

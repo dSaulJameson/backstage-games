@@ -90,3 +90,64 @@ test('The host picks the course in the room and all devices simulate the same ra
   assert.equal(copy.state.track.name,'Sunset Strip')
   assert.deepEqual(copy.state.players,host.arcadeRoom.session.state.players)
 })
+
+test('Following a moving rival grants a slipstream pass, not on braking or outside the wake',()=>{
+  const run=race(2)
+  const [p,q]=run.state.players
+  Object.assign(p,{x:0,z:0,speed:36})
+  Object.assign(q,{x:0,z:9,speed:36})
+  for(let i=0;i<20;i++)run.advance([0,0])
+  assert.equal(p.draft,20)
+  assert.equal(q.draft,0)
+  run.advance([8,0])
+  assert.equal(p.draft,0)
+  p.x=4
+  run.advance([0,0])
+  assert.equal(p.draft,0)
+  p.x=q.x
+  for(let i=0;i<41;i++)run.advance([0,0])
+  assert.equal(p.draft,41)
+  assert.equal(p.boost,0)
+  const events=run.advance([0,0])
+  assert(events.some(e=>e.type==='boost'&&e.index===0))
+  assert.equal(p.notice,'SLIPSTREAM!')
+  assert.equal(p.draft,0)
+  assert(p.boost>0)
+  assert.equal(q.boost,0)
+})
+
+test('A longer controlled drift earns a second tier and braking abandons the charge',()=>{
+  const run=race(1,'neon')
+  const {track,players:[p]}=run.state
+  const start=track.path.findIndex((pt,i)=>pt.bend>.012&&track.path.slice(i,i+34).every(q=>q.bend>.006))
+  assert(start>=0)
+  Object.assign(p,{x:-4.8,z:start,speed:34})
+  for(let i=0;i<46;i++)run.advance([2|16])
+  assert.equal(p.drift,46)
+  run.advance([0])
+  assert.equal(p.notice,'SUPER DRIFT')
+  assert.equal(p.boost,105)
+  Object.assign(p,{drift:47,boost:0})
+  run.advance([8])
+  assert.equal(p.drift,0)
+  assert.equal(p.boost,0)
+})
+
+test('Lap splits use the finish interpolation and stop when a driver is done',()=>{
+  const run=race(2)
+  const {track,players:[p]}=run.state
+  Object.assign(p,{speed:38,x:0,lap:1})
+  let crossed=0
+  for(let i=1;i<=laps;i++){
+    run.state.tick+=i*1000
+    p.z=track.size*i-.2
+    run.advance([0,0])
+    assert(p.lapStart<run.state.tick&&p.lapStart>run.state.tick-1)
+    assert.equal(p.lapStart-crossed,p.split)
+    if(i===1)assert.equal(p.split,p.best)
+    else assert(p.best<p.split)
+    crossed=p.lapStart
+  }
+  run.advance([0,0])
+  assert.equal(p.lapStart,p.finished)
+})

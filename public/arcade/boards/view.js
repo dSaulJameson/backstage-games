@@ -76,28 +76,48 @@ export function draw(g,s) {
     if(n>6) {rect(x-r,y-r,h,h,white);text(n,x,y,h*.69,black,h-3)}
   }
 
-  // Neon strip and the club rooftops behind both routes.
-  const grad=c.createLinearGradient(0,80,0,650)
-  grad.addColorStop(0,'#15122f');grad.addColorStop(.49,'#422059');grad.addColorStop(.88,'#b02e59');grad.addColorStop(1,black)
-  rect(0,0,1280,720,black);rect(0,91,880,570,grad)
-  c.save();c.beginPath();c.rect(0,91,880,566);c.clip()
-  for(let i=0;i<4;i++){
-    const x=110+i*190,y=470+Math.sin(i)*84,d=110*Math.sin(i*3+t*.6)
-    poly(i%2?'#ffbd3720':'#598fff25',x,y,x+d-90,92,x+d+110,92)
+  function gradient(y,h,top,bottom){
+    const mix=c.createLinearGradient(0,y,0,y+h)
+    mix.addColorStop(0,top);mix.addColorStop(1,bottom)
+    return mix
   }
-  for(let i=0;i<29;i++) {
-    const x=i*31,y=314+(i*67%19)*11
-    rect(x,y,32,650-y,'#211832');rect(x+5,y-8,20,9,'#211832')
-    if(i%3===1)line(x+14,y-7,x+14,y-26,2,black)
-    for(let j=0;j<20;j++) if((i+j*37)%5>1)
-      rect(x+4+8*(j%3),y+5+Math.floor(j/3)*13,5,6,(i+j)%7?'#ffe25052':'#7eceff92')
+  function glow(x,y,r,color){
+    const light=c.createRadialGradient(x,y,0,x,y,r)
+    light.addColorStop(0,color);light.addColorStop(1,color.slice(0,7)+'00')
+    disc(x,y,r,light)
   }
-  for(let i=0;i<19;i++){
-    const y=421+(i*71%129)
-    rect(i*47,y,48,660-y,'#130f29')
-    rect(i*47+2,y,44,3,i%2?'#773656':'#39425f')
+  function marquee(x,y,w,h,hue){
+    const r=w/2
+    c.save();c.translate(x,y)
+    rect(-r-6,-h/2+5,w+12,h+9,'#040413d9')
+    rect(-r,-h/2,w,h,hue)
+    rect(8-r,8-h/2,w-16,h-16,gradient(8-h/2,h-16,'#271441','#0c0e26'))
+    const count=Math.round(w/18)
+    for(let k=0;k<count;k++){
+      const x=(k+.5)*w/count-r
+      const bulb=(k+Math.floor(t*5))%4===0
+      for(const dy of [-1,1]){
+        const y=dy*(h/2-4)
+        if(bulb)glow(x,y,11,'#fff692bb')
+        disc(x,y,bulb?3.6:2.4,bulb?'#ffffed':'#ffcf8d')
+      }
+    }
+    c.restore()
   }
-  for(let i=0;i<25;i++)line(i*42,617,i*42-115,720,2,'#33203f')
+  const frozen=globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches
+  const rollAge=(s.time-s.rollTime)*60
+  const rolling=rollAge<18 && !frozen
+  const main=s.tour?'#593def':'#b31e4d'
+  rect(0,0,1280,720,black)
+  c.save()
+  c.beginPath();c.rect(12,130,849,519);c.clip()
+  c.translate(12,64);c.scale(849/1280,585/720)
+  g.drawStage(c,s.tour?'store':'stand',t,g.preview)
+  rect(0,0,1280,720,gradient(0,720,s.tour?'#130a45a6':'#35052288','#07082099'))
+  for(let i=0;i<3;i++){
+    const x=145+i*465,d=225*Math.sin(i*3+(frozen?0:t*.68))
+    poly(i%2?'#ffbd3720':'#598fff27',x,660,x+d-136,0,x+d+132,0)
+  }
   c.restore()
   const title=s.tour?'HEADLINER TOUR':'CLUB EMPIRE'
   rect(0,90,880,40,black)
@@ -106,32 +126,59 @@ export function draw(g,s) {
   text((s.tour?'NIGHT  ':'ROUND  ')+Math.min(b.round,b.rounds)+' / '+b.rounds,850,111,22,gold,160,'right')
 
   if (s.tour) {
-    for(const [w,color] of [[22,'#09071d'],[16,'#464360'],[12,'#221f38']]){
-      for(const sp of SPACES)for(const to of sp.next)line(...points[sp.id],...points[to],w,color)
+    // Mirror the directed path the rules use. At a fork preview the
+    // highlighted branch even if it isn't the shortest way to the star.
+    const path=new Set()
+    let pos=player?.pos,goal=b.star.space
+    for(let n=0;pos!=null&&pos!==goal&&n<SPACES.length;n++){
+      const next=n===0&&q?.kind==='fork'?selected?.action.to:
+        SPACES[pos].next.find(id=>DIST[id][goal]+1===DIST[pos][goal])
+      if(next==null)break
+      path.add(pos+'-'+next);pos=next
+    }
+    for(const [w,color] of [[22,'#09071d'],[16,'#9654db'],[12,'#1b1337']]){
+      c.beginPath()
+      for(const sp of SPACES)for(const to of sp.next){
+        c.moveTo(...points[sp.id]);c.lineTo(...points[to])
+      }
+      c.lineWidth=w;c.strokeStyle=color;c.stroke()
+    }
+    for(const sp of SPACES)for(const to of sp.next)if(path.has(sp.id+'-'+to)){
+      line(...points[sp.id],...points[to],11,'#ed7918')
+      line(...points[sp.id],...points[to],6,gold)
     }
     for(const sp of SPACES){
       const [x,y]=points[sp.id]
       for(const to of sp.next){
         const [xx,yy]=points[to]
         c.save();c.translate((x+xx)/2,(y+yy)/2);c.rotate(Math.atan2(yy-y,xx-x))
-        poly('#b8adcd',-3,-3,3,0,-3,3);c.restore()
+        poly(path.has(sp.id+'-'+to)?black:'#f9f0ff',-3,-4,4,0,-3,4);c.restore()
       }
-      disc(x,y,13,black);disc(x,y,11.5,tourColor[sp.type]||white)
+      disc(x,y+2,14,black);disc(x,y,13,black);disc(x,y,11.7,tourColor[sp.type]||white)
+      line(x-4,y-8,x+3,y-8,1.6,'#ffffffa8')
       if (sp.type==='C'||sp.type==='X') {
         rect(x-5,y-1.5,10,3,black)
         if (sp.type==='C')rect(x-1.5,y-5,3,10,black)
       } else text(tourIcon[sp.type]||'!',x,y+1,14,black,19)
     }
     const [sx,sy]=points[b.star.space]
-    disc(sx,sy,20,black);star(sx,sy,19+2*Math.sin(t*5),gold)
+    glow(sx,sy,45,'#ffaf12df')
+    disc(sx,sy,22,black);disc(sx,sy,20,'#a4440b')
+    star(sx,sy,19+(frozen?0:2*Math.sin(t*5)),gold)
     if (player) {
-      const d=DIST[player.pos][b.star.space]
-      plate(130,324,165,85,black)
-      text('STAR  $'+b.star.price,212,350,27,gold,134)
-      text(d+(d===1?' STOP AWAY':' STOPS AWAY'),212,386,18,white,130)
-      plate(560,349,146,65,black)
-      text(b.finalStretch?'FINAL LEGS':'ON TOUR',633,369,21,white)
-      text(b.finalStretch?'DOUBLE CASH':'ROLL  1 – 10',633,395,17,cyan)
+      const via=q.kind==='fork'?selected?.action.to:null
+      const d=via!=null?1+DIST[via][goal]:DIST[player.pos][goal]
+      marquee(215,382,167,113,'#bd4d2a')
+      text('HEADLINE',215,351,16,white)
+      star(179,383,17,gold)
+      text('$'+b.star.price,229,382,34,gold,80)
+      text(d+(d===1?' STOP AWAY':' STOPS AWAY'),215,414,17,white,130)
+      glow(624,368,110,'#8850ffae')
+      c.save();c.beginPath();c.rect(548,247,155,197);c.clip()
+      g.bust(c,player.char,625,443,rolling?185:174)
+      c.restore()
+      plate(556,435,137,32,black)
+      text(b.finalStretch?'DOUBLE CASH':'P'+(turn+1)+'   ON STAGE',625,452,18,gold)
     }
   } else {
     for(const [i,{deed}] of SPACE_LIST.entries()){
@@ -140,23 +187,30 @@ export function draw(g,s) {
       rect(x-37,y-21,74,43,black)
       rect(x-35,y-20,70,40,b.tucked[deed]?'#342d38':owner>=0?seat[owner]+'36':'#262441')
       rect(x-35,y-20,70,5,tone)
+      for(let n=0;n<b.built[deed];n++)rect(x-32+n*12,y-21,9,6,gold)
       text(titleFor(i),x,y-4,14,!d?gold:white,65)
       const tag=d ? owner>=0?'P'+(owner+1)+(b.tucked[deed]?' OFF':'  $'+feeOf(b,deed)):'$'+d.price:i===0?'+$50':i===20?'$'+b.jar:'•'
       text(tag,x,y+11,13,seat[owner]||lilac,62)
     }
-    c.save();c.translate(436,356);c.rotate(-.064)
-    plate(-234,-70,468,155,black,20)
-    plate(-222,-61,444,137,pink,20)
-    plate(-216,-55,432,125,blue,20)
-    for(let i=0;i<20;i++)for(const y of [-59,74])disc(-195+i*20+(y<0?20:0),y,2.9,white)
     const d=DEEDS[q?.deed??selected?.action.deed??selected?.action.offer?.get]
-    text(d?'ON THE CIRCUIT':'THE COMEDY CIRCUIT',0,-29,18,cyan)
-    text(d?d.name.toUpperCase():'CLUB EMPIRE',0,13,50,white,369)
-    text(d?d.street>=0?STREETS[d.street].name.toUpperCase():'TOUR SERVICES':'TIP JAR    $'+b.jar,0,52,18,gold)
+    const tone=d?.street>=0?STREETS[d.street].color:pink
+    if(player){
+      c.save();c.beginPath();c.rect(94,180,682,403);c.clip()
+      glow(257,349,216,seat[turn]+'a9')
+      g.bust(c,player.char,248,553,331)
+      rect(95,433,681,146,gradient(433,146,'#0b091900','#0b0919fa'))
+      c.restore()
+    }
+    c.save();c.translate(536,351);c.rotate(-.048)
+    marquee(0,0,386,157,tone)
+    text(d?(d.street>=0?STREETS[d.street].name.toUpperCase():'TOUR SERVICES'):'THE COMEDY CIRCUIT',0,-46,21,cyan)
+    text(d?d.name.toUpperCase():'CLUB EMPIRE',0,0,47,white,340)
+    text(d?'PRICE  $'+d.price+'    /    '+(d.kind==='place'?'BASE FEE  $'+d.fee:'TRANSIT & UTILITIES'):'TIP JAR    $'+b.jar,0,45,19,gold,335)
     c.restore()
     if (player) {
-      text('P'+(turn+1)+'   /   CASH $'+player.cookies+'      •      NET WORTH $'+worth(b,turn),436,485,22,white,532)
-      text(player.inTimeout?'BENCHED':player.cards.map(card=>card.id==='pass'?'BACKSTAGE PASS':'HALF OFF').join('    +    '),436,520,17,gold,525)
+      plate(140,500,590,47,black)
+      text('P'+(turn+1)+'    CASH  $'+player.cookies+'       /       NET  $'+worth(b,turn)+'       /       '+b.owner.filter(id=>id===turn).length+' OWNED',433,525,22,white,542)
+      text(player.inTimeout?'BENCHED':player.cards.map(card=>card.id==='pass'?'BACKSTAGE PASS':'HALF OFF').join('    +    '),436,564,17,gold,525)
     }
   }
   // Trace each step of a roll, then fan out pieces occupying the same stop.
@@ -167,7 +221,7 @@ export function draw(g,s) {
   }
   for (const p of b.players) {
     const trail=s.trails[p.id]||[p.pos]
-    const phase=Math.max(0,trail.length-1-Math.max(0,s.delay-14)/5)
+    const phase=frozen?trail.length-1:Math.max(0,trail.length-1-Math.max(0,s.delay-14)/5)
     const a=points[trail[Math.floor(phase)]],z=points[trail[Math.ceil(phase)]],fract=phase%1
     const together=b.players.filter(o=>o.pos===p.pos)
     // Keep stacked players distinct at the outermost stops too.
@@ -175,9 +229,22 @@ export function draw(g,s) {
     const shift=together.indexOf(p)*36-half
     const x=Math.min(850-half,Math.max(23+half,a[0]+(z[0]-a[0])*fract))+shift
     const y=a[1]+(z[1]-a[1])*fract-13-9*Math.sin(Math.PI*fract)
-    if (turn===p.id)disc(x,y,25+2*Math.cos(6*t),gold)
+    if (turn===p.id){glow(x,y,41,seat[p.id]+'cc');disc(x,y,25+2*Math.cos(6*t),gold)}
     face(p,x,y,18)
     disc(x,y+19,10,seat[p.id]);text(p.id+1,x,y+20,13,black,16)
+  }
+  if(s.dice.length&&rollAge<30){
+    const spin=rolling?Math.sin(rollAge*Math.PI/18):0
+    const w=86*s.dice.length
+    plate(436-w/2-18,287,w+36,135,black)
+    text('P'+(s.rolledBy+1)+'   /   '+(rolling?'ROLLING':'ROLLED '+s.dice.reduce((a,v)=>a+v,0)),436,397,20,gold,w+4)
+    for(const [i,n] of s.dice.entries()){
+      c.save()
+      c.translate(436+(i-(s.dice.length-1)/2)*86,338-spin*42)
+      c.rotate(spin*(i?-.42:.42))
+      die(0,0,rolling?1+Math.floor(rollAge*.53+i)%6:n,66)
+      c.restore()
+    }
   }
   // Fixed player strip. Numbers and color cues match the pieces below.
   const w=1260/b.players.length
@@ -188,11 +255,20 @@ export function draw(g,s) {
     text('P'+(p.id+1)+'  '+p.name.toUpperCase(),x+90,34,25,hot?black:white,w-115,'left')
     text((s.tour?p.stars+(p.stars===1?' STAR':' STARS')+'   /   $'+p.cookies:'$'+p.cookies+'   /   $'+worth(b,p.id)+' NET'),x+90,63,19,hot?black:seat[p.id],w-115,'left')
   }
+  const age=s.time-s.changedAt
+  if(age<1)for(const p of b.players){
+    const delta=s.changes[p.id]
+    if(!delta)continue
+    const x=10+(p.id+.5)*w,y=103+(frozen?0:age*27)
+    plate(x-52,y-20,104,39,black)
+    text((delta>0?'+$':'−$')+Math.abs(delta),x,y,24,delta>0?'#74ffaf':pink,92)
+  }
   rect(0,647,880,73,black)
   text(s.headline,32,672,23,gold,792,'left')
   text(s.tour?'+  CASH      −  FEE      ?  WILD CARD      P  PERK      !  CLUB      $  MERCH':'COLORED STRIPS GROUP CLUBS     /     P1–P4 SHOW OWNERS     /     $ SHOWS PRICE OR FEE',32,702,16,lilac,808,'left')
   // The action rail displays exactly the actions sent by the simulation.
-  rect(880,94,389,616,'#17152b')
+  rect(880,94,389,616,gradient(94,616,'#282542','#121024'))
+  rect(880,94,389,161,gradient(94,161,main+'68','#121024'))
   rect(880,94,389,5,tint)
   if(player){
     portrait(player,882,99,154,151,true)
@@ -201,11 +277,12 @@ export function draw(g,s) {
     s.dice.forEach((n,i)=>die(1067+i*47,219,n,36))
     text(s.delay?'WAIT':Math.max(0,20-Math.floor(s.age/60))+'s',1242,220,20,lilac,93,'right')
     rect(898,250,350,2,'#4e4569')
-    text((labels[q.kind]||'Choose').toUpperCase(),904,282,28,tint,288,'left')
+    if(!s.delay)rect(898,250,350*Math.max(0,1-s.age/1200),3,s.age>900?pink:tint)
+    text((s.delay?'Next up':turn===g.me&&q.kind==='menu'?'Your turn':labels[q.kind]||'Choose').toUpperCase(),904,282,28,tint,288,'left')
     if(s.options.length>3)text((s.cursor+1)+'/'+s.options.length,1248,284,17,lilac,60,'right')
     const first=Math.max(0,Math.min(s.options.length-3,s.cursor-1))
     s.options.slice(first,first+3).forEach((o,j)=>{
-      const y=310+54*j,active=j+first===s.cursor
+      const y=310+54*j,active=!s.delay&&j+first===s.cursor
       plate(900,y,350,47,active?gold:'#34304f')
       text((active?'›  ':'')+o.label,921,y+25,23,active?black:white,309,'left')
     })
@@ -229,7 +306,12 @@ export function draw(g,s) {
     text(s.finished?'FINAL SCORES':'MINI GAME',1074,380,43,gold)
   }
   rect(904,633,340,2,'#453c5e')
-  text('MOVE  SELECT       A  CONFIRM',904,659,18,gold,338,'left')
-  text('B  ROLL OR PASS      C  AUTO-PICK',904,690,18,white,338,'left')
+  if(globalThis.matchMedia?.('(pointer:coarse)').matches){
+    text('TAP AN OPTION TO PLAY',904,659,18,gold,338,'left')
+    text('AUTO-PICK LETS THE CPU CHOOSE',904,690,18,white,338,'left')
+  }else{
+    text('SELECT WITH MOVEMENT KEYS',904,659,18,gold,338,'left')
+    text('CLICK A CHOICE OR PRESS CONFIRM',904,690,18,white,338,'left')
+  }
   c.restore()
 }

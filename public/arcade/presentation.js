@@ -31,9 +31,12 @@ function bust(ctx,id,x,y,h,dir=1){
   return true
 }
 export function preloadPoses(roster){
-  // Hold at most three four-player casts between game changes.
-  if(roster.length<=4 && sheets.size+roster.length>12){
-    for(const id of sheets.keys())if(!roster.some(f=>f.id===id))sheets.delete(id)
+  // Include cameos (e.g. the fifth comic in Afterhours Dogs). Repeated
+  // requests for a lineup should not evict it while loading a guest.
+  const wanted=new Set(roster.map(f=>f.id))
+  let capacity=Math.max(0,6-wanted.size)
+  for(const id of [...sheets.keys()].reverse()){
+    if(!wanted.has(id)&&capacity--<=0)sheets.delete(id)
   }
   return Promise.all(roster.map(f=>{
     if(!sheets.has(f.id)){

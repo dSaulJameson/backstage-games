@@ -141,7 +141,7 @@ $('close').onclick=()=>$('picker').close()
 // itself shows home.js's pregenerated thumbnails, so nothing waits on them.
 const covers=new Map(),indexOf=new Map([...catalog.keys()].map((id,i)=>[id,i]))
 function ready(item,index=indexOf.get(item.id),seats){
-  const stage=item.id==='hecklers'?'cellar':backdrops[item.id]
+  const stage=item.id==='hecklers'?'cellar':item.id==='tour'?'store':item.id==='empire'?'stand':backdrops[item.id]
   const cast=previewCast(item,roster,index,seats)
   return Promise.all([preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
 }
@@ -178,10 +178,12 @@ function library(){
 }
 function howTo(item){
   return item.howTo.map(line=>matchMedia('(pointer:coarse)').matches?line:
-    line.replace(/\b[ABC]\b(?= (?:to |for |when |beside |grabs |releases |while |on |at |reverses |repeatedly |super |fast!|= )|[).!,:])/g,
+    line.replace(/\b[ABC]\b(?= (?:to |for |when |beside |grabs |pins |releases |while |on |at |reverses |repeatedly |super |fast!|= )|[).!,:])/g,
       key=>keyLabel(keyboard.arcade[4+'ABC'.indexOf(key)])))
 }
 function guide(item){
+  if(['tour','empire'].includes(item.id)&&matchMedia('(pointer:coarse)').matches)
+    return [element('span','Tap a choice or let Auto-pick take this turn.')]
   const [left,right,up,down,a,b,c]=keyboard.arcade.map(keyLabel)
   const move=[left,right,up,down].join(' ')
   const keys={move:move==='← → ↑ ↓'?'Arrows':move,a,b,c}
@@ -267,6 +269,8 @@ function configure(item){
   if(item.id==='hecklers')$('hint').textContent='Go solo or choose more seats for friends and CPU teammates.'
   if(item.id==='kart')$('hint').textContent='Choose Solo for a time trial or add seats for rivals. Friends can replace CPUs.'
   $('action').textContent='Create room'
+  $('quick').hidden=!!room
+  $('action').classList.toggle('primary',!!room)
   $('action').disabled=false
   screen('setup')
 }
@@ -276,7 +280,7 @@ function lobby(info){
   const cast=info.seats.map(s=>byId.get(s.character))
   if(info.id==='hotdogs'&&!cast.includes(roster[0]))cast.push(roster[0])
   poses(info.id,cast)
-  const stages=info.id==='hecklers'?['cellar','stand']:backdrops[info.id]?[backdrops[info.id]]:[]
+  const stages=info.id==='hecklers'?['cellar','stand']:info.id==='tour'?['store']:info.id==='empire'?['stand']:backdrops[info.id]?[backdrops[info.id]]:[]
   preload(cast,stages).then(ok=>{
     if(!ok&&room===info)notify('Some portraits could not load.')
   })
@@ -308,7 +312,7 @@ function lobby(info){
     $('seats').append(row)
   })
 }
-function connect(command){
+function connect(command,instant=false){
   if(busy||room)return
   busy=true
   const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/arcade-ws')
@@ -330,7 +334,10 @@ function connect(command){
       return
     }
     switch(m.type){
-      case 'lobby':lobby(m);break
+      case 'lobby':
+        lobby(m)
+        if(instant&&m.host){instant=false;send({type:'start'})}
+        break
       case 'start':
         $('picker').close()
         run=new Session(catalog,roster,m.config)
@@ -376,6 +383,21 @@ function leave(){
 let lastOverlay='',lastDraw=0
 function showGameKeys(){
   $('keys').replaceChildren(element('strong','P'+(room.me+1)+' · '+byId.get(room.seats[room.me].character).name),...guide(run.game))
+  const {id,controls}=run.game
+  const labels={
+    wrestling:['Strike','Grapple','Ropes'],putt:['Putt'],bike:['Gas'],boxing:['Jab','Block'],beans:['Eat'],
+    redlight:['Sprint'],rock:['Left','Center','Right'],shootout:['Kick'],hotdogs:['Mustard','Ketchup'],
+    lasers:['Hop'],sled:['Tuck'],fruitcake:['Toss'],stack:['Drop'],fishing:['Reel'],claw:['Drop'],
+    tug:['Pull','Pull'],monster:[run.participants[room.me].team?'Dash':'Stomp']
+  }
+  $('touch').querySelector('.pad').hidden=!controls.move
+  $('touch').querySelectorAll('.keys button').forEach((btn,i)=>{
+    const action=controls['abc'[i]]
+    btn.hidden=!action
+    if(!action)return
+    btn.setAttribute('aria-label','ABC'[i]+' · '+action)
+    btn.dataset.action=labels[id]?.[i]||action.split(' ')[0]
+  })
 }
 function gameChanged(){
   lastOverlay=''
@@ -428,22 +450,78 @@ function overlay(){
     if(mode==='done'){
       $('reset').textContent='Back to room'
       if(room.host){
-        const btn=element('button','Back to room');btn.className='primary'
+        const btn=element('button','Back to room')
         btn.onclick=()=>$('reset').click()
-        panel.append(btn)
+        const replay=element('button','Play again')
+        replay.className='primary'
+        replay.onclick=()=>{
+          replay.disabled=true
+          send({type:'reset'})
+          send({type:'start'})
+        }
+        const row=element('div');row.className='again'
+        row.append(replay,btn)
+        panel.append(row)
       }else panel.append(element('p','Waiting for host'))
     }
   }
 }
+// Translate taps through the actual letterboxed canvas. The server still
+// owns the menu and rejects clicks from previous turns or other players.
+let menuOptions
+function myTurn(){
+  const s=run?.state
+  return s?.board?.prompt&&s.options&&!run.intro&&!run.done&&!run.rest&&!s.delay&&s.board.prompt?.player===room.me
+}
+function boardMenu(){
+  const box=$('boardMenu'),s=run.state
+  const options=myTurn()?s.options:null
+  if(menuOptions===options)return
+  menuOptions=options
+  box.hidden=!options
+  box.replaceChildren()
+  if(!options)return
+  const promptId=s.promptId
+  const player=s.board.players[room.me]
+  const status=element('strong','Your turn  ·  $'+player.cookies+(s.tour?'  /  '+player.stars+' ★':''))
+  options.forEach(({label,note},index)=>{
+    const b=element('button',label)
+    if(note)b.append(element('small',note))
+    b.onclick=()=>send({type:'choice',promptId,index})
+    box.append(b)
+  })
+  const auto=element('button','Auto-pick')
+  auto.className='auto'
+  auto.onclick=()=>send({type:'choice',promptId,index:'auto'})
+  box.append(auto,status)
+  box.scrollTop=0
+}
+$('field').addEventListener('click',event=>{
+  if(!myTurn())return
+  const r=event.currentTarget.getBoundingClientRect()
+  const scale=Math.min(r.width/1280,r.height/720)
+  const x=(event.clientX-r.left-r.width/2)/scale+640
+  const y=(event.clientY-r.top-r.height/2)/scale+360
+  const s=run.state
+  if(x<900||x>1250||y<310||y>=472)return
+  const first=Math.max(0,Math.min(s.options.length-3,s.cursor-1))
+  const index=first+Math.floor((y-310)/54)
+  if(s.options[index])send({type:'choice',promptId:s.promptId,index})
+})
 function paint(now){
   if(run){
     overlay()
+    boardMenu()
     draw(gfx,run,Math.min(.05,(now-lastDraw)/1000))
   }
   lastDraw=now
   requestAnimationFrame(paint)
 }
-$('action').onclick=()=>room?send({type:'start'}):connect({type:'create',id:game.id,count:Number($('count').value),course:game.courses?coursePicker.value:undefined})
+function create(instant){
+  connect({type:'create',id:game.id,count:Number($('count').value),course:game.courses?coursePicker.value:undefined},instant)
+}
+$('quick').onclick=()=>create(true)
+$('action').onclick=()=>room?send({type:'start'}):create(false)
 $('reset').onclick=()=>send({type:'reset'})
 $('exit').onclick=leave
 $('join').onsubmit=e=>{e.preventDefault();connect({type:'join',code:$('code').value.trim()})}

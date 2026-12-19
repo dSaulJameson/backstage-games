@@ -442,6 +442,19 @@ function effects(fx,e,players){
     }
     return
   }
+  if(type==='burst'){
+    if(age>=22)return
+    const u=age/22,fade=(1-u)**2,r=.26+Math.sqrt(u)*1.95
+    for(const d of [-1,1]){
+      fx.ring(x,y,z,r,.95*r,.10*fade,ice,fade,d*PI*.5+u*2.1,PI*.94)
+      fx.ring(x,y,z+.01,r*.84,r*.62,.041*fade,ivory,fade,d*PI*.5-u*1.9,PI*.88)
+    }
+    for(let i=0;i<18;i++){
+      const a=i*PI/9+.23,dx=r*cos(a),dy=r*sin(a),k=1.19+.27*sin(i*73)
+      fx.line(x+dx*.75,y+dy*.75,x+dx*k,y+dy*k,z,.075*fade,0,i%3?ice:ivory,fade)
+    }
+    return
+  }
   if(type==='grab'||type==='tech'||type==='rebound'||type==='hit'&&e.move==='throw'){
     const slam=type==='hit',catching=type==='grab',escape=type==='tech'
     const u=age/(catching?12:slam?27:19)

@@ -257,3 +257,36 @@ header{height:44px}
  .info p{font-size:clamp(11px,3vw,16px)}
  #p1,#p2{font-size:clamp(12px,3.4vw,16px)}
 }
+
+/* The opponent leaves frame for 33 simulation ticks. Use that space for
+   the selected illustration. Drive the reveal from the network clock. */
+#signature aside{
+  position:absolute;inset:8% -1% 22% 46%;overflow:hidden;
+  background:linear-gradient(145deg,#060618 8%,var(--paint) 71%);
+  clip-path:polygon(13% 15%,100% 0,100% 89%,0 100%,9% 71%,4% 72%,14% 45%,9% 47%);
+  transform:translateX(calc((1 - min(1,var(--u)*6))*75% * var(--direction))) scaleX(var(--direction));
+  opacity:clamp(0,calc((1 - var(--u))*11),1)
+}
+#signature aside::before{content:'';position:absolute;inset:0;background:radial-gradient(#0b0b19ad 1px,transparent 1.7px) 0 0/6px 6px}
+#signature aside::after{content:'';position:absolute;inset:0;background:linear-gradient(173deg,var(--paint) 0 14%,transparent 14.3% 15%,#fef9d9 15.3% 16%,transparent 16.3% 69%,#0806178a 79%)}
+#signature aside img{
+  position:absolute;width:100%;height:170%;top:-9%;left:4%;object-fit:cover;object-position:50% 0;
+  transform:scaleX(-1) scale(calc(1 + .12 * var(--u)));transform-origin:50% 23%
+}
+#signature[data-seat="0"] img+img,#signature[data-seat="1"] img:first-child{display:none}
+#signature[data-direction=left] aside{left:-1%;right:46%}
+#signature div{top:73%;padding:1.7vw 3.5vw}
+#signature strong{font-size:min(4.35vw,8.2vh)}
+#big.break{color:#72efff;font-size:min(7vw,12vh);top:32%;text-shadow:0 .06em #2449c1,0 .11em #080723,0 0 .34em #1260db}
+.side.escape .tag{color:#82eeff}
+.side.escape .power b{background:#65efff;box-shadow:0 0 12px #4ebeff}
+@media(max-aspect-ratio:1/1){
+  #signature aside{inset:9% -2% 65% 24%}
+  #signature[data-direction=left] aside{left:-2%;right:24%}
+  #signature div,#signature[data-direction=left] div{left:9%;width:82%;top:67%;padding:3vw;text-align:center}
+  #signature strong{font-size:7vw}
+}
+@media(prefers-reduced-motion:reduce){
+  #signature aside{display:none}
+  .health div{transition:none}
+}

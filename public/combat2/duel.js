@@ -4,6 +4,7 @@ import {GRIP,positionThrow} from './grapple.js'
 
 const LEFT=1, RIGHT=2, JUMP=4, GUARD=8, PUNCH=16, KICK=32, SPECIAL=64
 const THROW=PUNCH|KICK
+const BURST=GUARD|SPECIAL, BREAK_COST=60
 const INTRO=180, BETWEEN=165, ROUND=90*60, LIMIT=5, GAP=.91
 const moves={
   punch:{duration:22, impact:7, reach:1.45, damage:10, stun:14, push:1.9, stop:4},
@@ -126,7 +127,8 @@ function player({id,kind,moveName},seat,wins=0){
     action:'intro',progress:0,frame:0,duration:INTRO,combo:0,comboTime:0,
     jumps:0,boost:0,immune:0,perfect:0,guardCooldown:0,dashCooldown:0,
     held:0,pending:0,buffer:0,jumpBuffer:0,lastTap:0,tapWindow:0,dash:0,chord:0,button:0,
-    landed:false,link:false,pull:0,stunnedBy:null,rebound:false,spike:false
+    landed:false,link:false,pull:0,stunnedBy:null,rebound:false,spike:false,
+    breakable:false,burstQueued:false
   }
 }
 
@@ -153,6 +155,7 @@ function pose(p,action,duration=0){
   p.frame=p.progress=0
   p.duration=duration
   p.landed=p.link=false
+  p.breakable=p.burstQueued=false
   p.rebound=false
   p.spike=false
   p.stunnedBy=null
@@ -163,6 +166,32 @@ function random(s){
   return s.seed/4294967296
 }
 
+// The HUD can use the same predicate on a network snapshot. Only a real
+// second (or later) strike opens a window, never a parry, throw or trade.
+export function canBreakCombo(s,p){
+  const q=s.players[1-p.seat]
+  return s.phase==='fight'&&p.action==='hit'&&p.breakable&&p.energy>=BREAK_COST&&
+    q.action!=='hit'&&Math.abs(p.x-q.x)<=2.5&&Math.abs(p.y-q.y)<=1.55
+}
+
+function breakCombo(s,p){
+  const q=s.players[1-p.seat]
+  const dir=Math.sign(q.x-p.x)||p.dir
+  meter(p,-BREAK_COST)
+  for(const target of [p,q]){
+    // Equal recovery, no damage, and no free jumps or cooldown resets.
+    pose(target,'hit',16)
+    target.dir=target===p?dir:-dir
+    target.vx=-target.dir*11.5
+    target.vy=Math.min(1.7,target.vy)
+    target.combo=target.comboTime=target.pull=target.boost=target.perfect=0
+    target.pending=target.buffer=target.jumpBuffer=target.dash=target.chord=target.tapWindow=0
+  }
+  s.freeze=6
+  const low=p.id==='joe-rogan'||q.id==='joe-rogan'
+  emit(s,'burst',p,(p.x+q.x)/2,(p.y+q.y)/2+(low?.53:1.3),'burst')
+}
+
 // The AI commits to an input for its reaction period, seeing only visible poses.
 function bot(s){
   if(s.think>0){s.think--;return s.plan}
@@ -170,6 +199,7 @@ function bot(s){
   s.think=skill.wait+Math.floor(random(s)*skill.wait*.6)
   const d=Math.abs(q.x-p.x), toward=p.x<q.x?RIGHT:LEFT
   const canSpecial=p.energy>=40&&p.kind!=='counter'
+  if(canBreakCombo(s,p)&&!(p.held&SPECIAL)&&random(s)<skill.guard*.55)return s.plan=BURST
   if(p.action==='thrown')return s.plan=p.frame<GRIP.escape&&random(s)<skill.guard?THROW:0
   if(p.action==='throw'||p.action==='grab')return s.plan=0
   if(q.action==='grab'&&q.frame<GRIP.catch&&d<=GRIP.reach&&random(s)<skill.guard)return s.plan=JUMP
@@ -197,9 +227,15 @@ function bot(s){
 }
 
 // Read edges even in hitstop so a quick tap during the impact isn't lost.
-function read(p,mask){
+function read(s,p,mask){
   const down=mask&~p.held
   p.held=mask
+  // Capture a deliberate tap during hitstop. Holding the buttons in
+  // advance must never spend energy when the next hit connects.
+  if((down&SPECIAL)&&(mask&GUARD)&&canBreakCombo(s,p)){
+    p.burstQueued=true
+    return
+  }
   const buttons=down&THROW
   const paired=(buttons|(p.chord?p.button:0))===THROW
   if(p.chord)p.chord--
@@ -458,6 +494,7 @@ function resolve(s,{p,q,move,action,second,pull}){
   meter(q,5)
   // The sweet spot earns a short advantage for a follow-up after the reel-in.
   pose(q,'hit',pull?38:move.stun)
+  q.breakable=p.combo>=2
   if(action==='special'&&p.kind==='stun')q.stunnedBy=p.id
   q.pull=pull?16:0
   q.rebound=action==='special'&&!pull&&move.push>=6&&q.hp>0
@@ -517,8 +554,8 @@ export function stepDuel(s,inputs=[]){
   if(s.cinematic){
     if(s.cinematic.age<32){
       s.cinematic.age++
-      read(s.players[0],inputs[0]&127)
-      if(!s.cpu)read(s.players[1],inputs[1]&127)
+      read(s,s.players[0],inputs[0]&127)
+      if(!s.cpu)read(s,s.players[1],inputs[1]&127)
       return
     }
     s.cinematic=null
@@ -552,9 +589,11 @@ export function stepDuel(s,inputs=[]){
     }
     return
   }
-  read(a,inputs[0]&127)
-  read(b,s.cpu?(s.freeze?s.plan:bot(s)):inputs[1]&127)
+  read(s,a,inputs[0]&127)
+  read(s,b,s.cpu?(s.freeze?s.plan:bot(s)):inputs[1]&127)
   if(s.freeze){s.freeze--;return}
+  if(a.burstQueued)breakCombo(s,a)
+  else if(b.burstQueued)breakCombo(s,b)
   // Keep one clock for the paired animation. A catch earned on the final
   // live tick still reaches its impact, even when the defender breaks late.
   const owner=a.action==='throw'?a:b.action==='throw'?b:null
@@ -571,6 +610,7 @@ export function stepDuel(s,inputs=[]){
   const first=contact(a,b),second=contact(b,a)
   if(first)resolve(s,first)
   if(second)resolve(s,second)
+  if(first&&second)a.breakable=b.breakable=false
   catchOpponent(s,a,b)
   catchOpponent(s,b,a)
   // A hit on the first wind-up frame can interrupt the cast before the cut.

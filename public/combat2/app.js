@@ -1,6 +1,6 @@
 import {loadRoster} from '../art.js'
 import { keyboard, keyLabel } from '../keyboard.js'
-import { createDuel, stepDuel } from './duel.js'
+import { createDuel, stepDuel, canBreakCombo } from './duel.js'
 import { createEffects } from '../sfx.js'
 import { music, mixEffects } from '../music.js'
 
@@ -191,7 +191,7 @@ function sound(s){
   const intro=s.phase==='intro'
   effects.update({code:run,phase:intro?'fight':s.phase,intro:intro?(180-s.age)/60:0,time:s.seconds,
     draw:s.winner===-1,players:s.players.map(p=>({...p,x:640+p.x*95,y:600-p.y*100,fighter:p.id,action:p.action==='punch'?'attack':p.action})),
-    effects:s.events.map(e=>({kind:e.type==='parry'||e.type==='tech'?'perfect':e.type==='grab'?'block':e.type,owner:e.id,x:640+e.x*95,progress:e.age/45,strike:e.move}))},
+    effects:s.events.map(e=>({kind:e.type==='parry'||e.type==='tech'||e.type==='burst'?'perfect':e.type==='grab'?'block':e.type,owner:e.id,x:640+e.x*95,progress:e.age/45,strike:e.move}))},
     null,id=>cast.get(id))
 }
 
@@ -211,6 +211,8 @@ function bindings(){
   })
   const row=tbody.insertRow()
   for(const value of ['Throw / Escape',keys[4]+' + '+keys[5],keys[11]+' + '+keys[12],'X + RB'])row.insertCell().textContent=value
+  const escape=tbody.insertRow()
+  for(const value of ['Break combo',keys[3]+' + '+keys[6],keys[10]+' + '+keys[13],'↓ + Y'])escape.insertCell().textContent=value
   $('guide').replaceChildren(...guide)
 }
 bindings()
@@ -404,6 +406,8 @@ async function begin(next,player){
   seat=player
   state=next
   if(state.phase==='intro')announce(next.players)
+  const panel=$('signature').querySelector('aside')
+  panel.replaceChildren(...next.players.map(p=>artFor(cast.get(p.id),panel,true)))
   const spans=$$('#bill span')
   next.players.forEach((p,i)=>{
     spans[i].textContent=names[p.id]
@@ -480,13 +484,16 @@ function render(){
     power.style.setProperty('--energy',p.energy/100)
     dynamicClass(power,'ready',p.energy>=40)
     const guard=s.events.find(e=>e.type==='parry'&&e.seat===i&&e.age<30)
-    txt(side.querySelector('.tag'),guard?'Perfect parry':p.combo>1?p.combo+' hit combo':p.energy>=40?'Special ready':'')
+    const available=canBreakCombo(s,p)
+    dynamicClass(side,'escape',available)
+    txt(side.querySelector('.tag'),available?'Break • Block + Special':guard?'Perfect parry':p.combo>1?p.combo+' hit combo':p.energy>=40?'Special ready':'')
   }
   const scene=s.cinematic
   const panel=$('signature')
   panel.hidden=!scene
   if(scene){
     const p=s.players[scene.seat]
+    panel.dataset.seat=scene.seat
     panel.dataset.direction=p.dir>0?'right':'left'
     panel.dataset.kind=p.kind
     panel.style.setProperty('--u',scene.age/32)
@@ -502,7 +509,8 @@ function render(){
   if(!bill.hidden)bill.dataset.focus=s.age<64?'left':s.age<120?'right':'both'
   const strike=s.events.findLast(e=>e.type==='hit'&&e.age<32&&(e.combo>1||e.move==='special'||e.move==='throw'))
   const combo=$('combo')
-  combo.hidden=!strike||!!scene||s.phase!=='fight'
+  const burst=s.events.findLast(e=>e.type==='burst'&&e.age<28)
+  combo.hidden=!strike||!!scene||!!burst||s.phase!=='fight'
   if(!combo.hidden){
     combo.dataset.side=strike.seat
     txt(combo.firstElementChild,strike.combo>1?strike.combo+' HITS':strike.damage+' DMG')
@@ -527,6 +535,8 @@ function render(){
     }
   }
   if(s.phase==='fight'&&s.events.some(e=>e.type==='tech'&&e.age<22))banner='Escape!'
+  if(burst&&s.phase==='fight')banner='Combo break!'
+  dynamicClass($('big'),'break',burst)
   if(!bill.hidden)banner=names[s.players[0].id]+' versus '+names[s.players[1].id]
   $('big').hidden=!bill.hidden
   if(scene)banner=''

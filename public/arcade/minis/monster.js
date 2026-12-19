@@ -404,7 +404,11 @@ function drawBlock(g, b) {
     const w = b.r * 2.3, h = w * art.naturalHeight / art.naturalWidth;
     ctx.drawImage(art, b.x - w / 2, b.y + b.r * 0.6 - h, w, h);
   } else {
-    g.box(b.x - b.r, b.y - b.r * 1.3, b.r * 2, b.r * 1.9, 14, '#eef6ff', '#9fbcd4', 2);
+    const ice=ctx.createLinearGradient(b.x-b.r,b.y-b.r,b.x+b.r,b.y+b.r);
+    ice.addColorStop(0,'#f4feff'); ice.addColorStop(.5,'#96dfff');
+    ice.addColorStop(.51,'#6fb0eb'); ice.addColorStop(1,'#3755a0');
+    g.box(b.x - b.r, b.y - b.r * 1.3, b.r * 2, b.r * 1.9, 14, ice, '#e8f7ff', 2);
+    g.text('❄',b.x,b.y-b.r*.13,{size:b.r*.92,color:'#edfaff'});
     g.box(b.x - b.r + 6, b.y - b.r * 1.3 + 5, b.r * 2 - 12, 14, 7, '#ffffff');
   }
 }

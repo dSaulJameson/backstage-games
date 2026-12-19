@@ -85,8 +85,8 @@ aside{align-self:start}aside h2{margin-bottom:18px}
 #action{width:100%;font-size:25px;margin-top:16px}#hint{font-size:18px}
 #play{padding-top:14px}
 #monitor{position:relative;background:black;overflow:hidden;width:min(100%,(100dvh - 160px)*16/9);margin:auto;touch-action:none}
-#monitor:fullscreen{width:100vw;height:100vh;display:grid;place-items:center}
-#monitor:fullscreen #field{height:100%;object-fit:contain}
+#monitor:fullscreen{width:100vw;height:100dvh;display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center}
+#monitor:fullscreen #field{min-width:0;min-height:0;aspect-ratio:auto;width:100%;height:100%;object-fit:contain}
 #overlay{position:absolute;inset:0;display:flex;text-align:center;align-items:center;justify-content:center;flex-direction:column;background:#0b0718ce;font-size:clamp(14px,2vw,30px);overflow:auto}
 #overlay h2{font-size:clamp(26px,4vw,68px);color:var(--gold);text-shadow:0 4px var(--red);margin:0 0 .35em}
 #overlay p{max-width:90%;margin:2px 0}
@@ -117,8 +117,18 @@ dialog::backdrop{background:#080514de}
  #monitor[data-gameplay=kart] .keys{grid-template-columns:repeat(2,clamp(44px,7vw,66px))}
  #monitor[data-gameplay=kart] [data-mask="64"]{display:none}
  @media(orientation:landscape){
-  #monitor[data-gameplay=kart]:not(:fullscreen){width:100%;background:transparent}
-  #monitor[data-gameplay=kart]:not(:fullscreen) #field{width:min(100%,(100dvh - 160px)*16/9);margin:auto}
+  body:has(#play:not([hidden])) nav{min-height:46px;padding:3px 0;flex-wrap:nowrap}
+  body:has(#play:not([hidden])) main{padding:0;width:98%}
+  body:has(#play:not([hidden])) nav button,.tools button{min-height:38px;font-size:15px;padding:5px 10px}
+  #play{padding-top:3px}
+  #keys{font-size:14px;flex-wrap:nowrap;gap:6px}
+  #keys strong{display:none}
+  .tools{padding:4px 0;gap:5px;justify-content:end}
+  #monitor:not(:fullscreen){width:100%;background:transparent}
+  #monitor:not(:fullscreen) #field{width:min(100%,(100dvh - 100px)*16/9);margin:auto}
+  #overlay{font-size:min(1.8cqw,4.6dvh)}
+  #overlay .billing>div{height:min(13cqw,23dvh)}
+  #overlay h2{font-size:min(4cqw,8dvh)}
  }
  @media(orientation:portrait){#touch{position:static;margin-top:6px}#monitor{background:transparent}#overlay{bottom:100px}}
 }
@@ -147,4 +157,82 @@ dialog::backdrop{background:#080514de}
  #overlay strong{margin-top:3px}
  #overlay p{margin:1px auto}
  #overlay button{font-size:13px;margin:3px auto;min-height:30px;padding:3px 12px}
+}
+
+#quick{width:100%;font-size:25px}
+#quick:not([hidden])+#action{font-size:20px;margin-top:9px}
+.again{display:flex;gap:.55em}
+#boardMenu{display:none}
+@media(pointer:coarse){
+  #touch .keys{display:flex;align-items:center;margin-left:auto;gap:5px}
+  #touch .keys button{display:grid;align-content:center;gap:1px;width:clamp(49px,8.5vw,72px);font:16px/1 Anton,sans-serif;background:#141129e8;opacity:1;border:2px solid #8b8cb8;box-shadow:inset 0 3px #ffffff18,0 3px #090817}
+  #touch .keys button::after{content:attr(data-action);font:700 clamp(11px,1.7vw,15px)/1 Barlow,sans-serif;color:white}
+  #touch .keys button:first-child{border-color:var(--gold)}
+  #touch .pad{grid-template-columns:repeat(3,clamp(32px,5.5vw,53px));gap:0}
+  #touch .pad button{border-radius:9px;opacity:1;background:#141129d9;border-color:#aaa6c9}
+  #touch .pad button:nth-child(3){grid-area:3/2}
+  #touch .pad button:nth-child(4){grid-area:2/3}
+  #touch button.held{background:#674819;border-color:var(--gold);transform:scale(.94);color:var(--gold)}
+  #monitor:is([data-gameplay=tour],[data-gameplay=empire]) #touch{display:none}
+  #boardMenu{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px;max-height:24dvh;overflow:auto;background:#100e22}
+  #boardMenu button{flex:1 0 125px;min-height:44px;font-size:17px;color:var(--gold)}
+  #boardMenu button.auto{color:#ddd0e6;font-size:15px;flex-grow:0}
+  #boardMenu button:first-child:nth-last-child(3){background:var(--gold);color:var(--ink)}
+  #monitor:is([data-gameplay=tour],[data-gameplay=empire]):fullscreen #boardMenu{position:absolute;bottom:0;left:0;right:0}
+  @media(orientation:portrait){
+    #touch{min-height:120px;align-items:center;padding:0 4px}
+    #monitor:not(:fullscreen) #overlay{inset:0 0 auto;height:56.25cqw}
+    #monitor:fullscreen #touch{position:absolute;bottom:14px}
+    #monitor:fullscreen #overlay{inset:0}
+  }
+}
+
+@media(pointer:coarse) and (orientation:landscape){
+  #monitor:is([data-gameplay=tour],[data-gameplay=empire]){
+    display:grid;grid-template-columns:79% 21%;align-items:center
+  }
+  #monitor:is([data-gameplay=tour],[data-gameplay=empire]):not(:fullscreen) #field{
+    width:min(100%,(100dvh - 100px)*16/9);margin:auto
+  }
+  #monitor:is([data-gameplay=tour],[data-gameplay=empire]):not(:fullscreen) #boardMenu{
+    width:100%;max-height:calc(100dvh - 100px);align-content:start
+  }
+  #monitor:is([data-gameplay=tour],[data-gameplay=empire]):fullscreen #boardMenu{
+    position:static;width:100%;max-height:100dvh
+  }
+  #boardMenu button{min-width:0;flex-basis:100%;font-size:15px}
+}
+@media(pointer:coarse) and (max-width:730px) and (orientation:landscape){
+  #keys{display:none}
+  #touch .keys button{width:clamp(41px,7.7vw,58px)}
+}
+
+/* Frame the preview like a game cabinet, even on phones where the
+   lightweight still remains until play. */
+#setup aside{background:linear-gradient(155deg,#241c39,#100e20 64%);box-shadow:0 18px 45px #05041360;border-top:3px solid var(--gold)}
+#setup #shot{background:#120e21;box-shadow:0 18px 45px #05041360}
+#setup #quick{transform:skew(-5deg);box-shadow:0 4px #bb5c18;margin-bottom:4px}
+@media(max-width:830px){
+  #setup .columns{gap:12px}
+  #setup article{position:relative;isolation:isolate;padding:0;width:100%}
+  #back{margin:10px 0;font-size:16px;min-height:36px;padding:4px 12px}
+  #setup #shot{display:block;position:relative;height:clamp(105px,32vw,172px);border-color:#6e5178}
+  #shot :is(img,canvas){height:100%;object-fit:cover;object-position:center 43%}
+  #shot::after{content:'';position:absolute;inset:0;background:linear-gradient(8deg,#0c071d 3%,#0d09228c 38%,transparent 68%)}
+  #setup article h1{position:relative;width:fit-content;margin:-1.3em 0 0 .35em;line-height:1.25;font-size:clamp(24px,7.2vw,40px);text-shadow:0 2px 5px black}
+  #description{font-size:17px;margin:10px 0 0;line-height:1.19}
+  #instructions{margin:8px 0 0;font-size:16px;gap:4px 10px}
+  #setup aside{padding:12px}
+  #lineup{font-size:21px;margin:0 0 9px}
+  #myCard button{font-size:23px}
+  #myCard img{height:70px;width:65px}
+  #setup #countLabel{margin:8px 0}
+  #setup #quick{font-size:22px}
+  #setup #hint{margin-bottom:0;font-size:16px}
+}
+@media(pointer:coarse){
+  #boardMenu strong{display:block;flex-basis:100%;font-size:17px;color:var(--milk)}
+  #boardMenu button small{display:block;font-size:14px;line-height:1.1;margin-top:4px;font-weight:700}
+  #boardMenu button:not(.auto){padding:7px}
+  #boardMenu{touch-action:pan-y;overscroll-behavior:contain}
 }

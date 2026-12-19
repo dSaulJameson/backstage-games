@@ -17,22 +17,64 @@ const ease=(x,a,b)=>{const u=clamp((x-a)/(b-a)); return u*u*(3-2*u)}
 const ink=0x141423,black=0x252433,steel=0xbac9da,white=0xfff5dc,gold=0xffbd23,amber=0xba5d0f
 const denim=0x3c5270
 
-// A narrow comic-book ink line and a split colour rim pick the silhouette out
-// against the club. Pigment still responds to the actual arena light rig.
+// Broad paint planes with a tighter highlight and a warm/cool contour.
+// Use the underlying pigment for the shadow so blacks stay saturated.
 function stageMaterial(options){
   const mat=new THREE.MeshStandardMaterial(options)
   mat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float cheek = clamp(dot(normal, normalize(vViewPosition)),0.,1.);
-      float edge = 1. - smoothstep(.0,.59,cheek);
-      vec3 bounce = mix(vec3(.13,.34,1.),vec3(1.,.17,.046),smoothstep(-.3,.3,normal.x));
-      outgoingLight *= .67 + .34 * smoothstep(-.6,.4,normal.y);
-      outgoingLight += bounce * edge * (.26 + .21*normal.y);
-      outgoingLight = mix(vec3(.009,.005,.019),outgoingLight,smoothstep(.055,.20,cheek));
+      float facing = clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      float sun = dot(normal,vec3(.47,.82,.33));
+      float aa = clamp(fwidth(sun)*.74,.036,.14);
+      float shade = .23 + .28*smoothstep(-.18-aa,-.18+aa,sun)
+        + .39*smoothstep(.27-aa,.27+aa,sun) + .24*smoothstep(.68-aa,.68+aa,sun);
+      vec3 pigment = diffuseColor.rgb * mix(vec3(.83,.64,.81),vec3(1.12,.97,.84),smoothstep(-.3,.45,sun));
+      vec3 paint = pigment*shade + vec3(.055,.04,.027)*smoothstep(.80-aa,.88+aa,sun);
+      outgoingLight = mix(paint,outgoingLight,.22);
+      vec3 rim = mix(vec3(.035,.46,1.),vec3(1.,.48,.065),smoothstep(-.2,.35,normal.x));
+      float edge = (1.-smoothstep(.32,.51,facing))*smoothstep(.05,.30,facing);
+      outgoingLight += rim*edge*(.29+.23*normal.y);
+      outgoingLight = mix(vec3(.005,.002,.011),outgoingLight,smoothstep(.135,.22,facing));
       #include <opaque_fragment>
     `)
   }
   return mat
+}
+
+// Draw the far side of the same animated surface just outside its contour.
+// Moving it slightly back keeps trim and intersecting folds free of ink.
+function inkContour(rig){
+  const outline=new THREE.ShaderMaterial({
+    side:THREE.BackSide,
+    vertexShader:`
+      #include <common>
+      #include <skinning_pars_vertex>
+      void main(){
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 v=modelViewMatrix*vec4(transformed,1.);
+        vec3 n=normalize(normalMatrix*objectNormal);
+        float width=.0105*length(modelMatrix[0].xyz);
+        v.xy+=n.xy*width;
+        v.z-=width*2.8;
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`
+      void main(){
+        gl_FragColor=vec4(.004,.002,.009,1.);
+        #include <colorspace_fragment>
+      }`
+  })
+  rig.traverse(mesh=>{
+    if(!mesh.isMesh||mesh.material.emissiveMap)return
+    const geo=mesh.geometry
+    geo.addGroup(0,geo.index.count,0)
+    geo.addGroup(0,geo.index.count,1)
+    mesh.material=[mesh.material,outline]
+  })
 }
 
 // Muscle relief sculpted in Blender. Each ring keeps the radius the costume
@@ -144,7 +186,7 @@ function tailoring(id){
   const design=costume(id)
   const {top,build,height,detail}=design
   const fitted=build<=.91 && !['ari-shaffir','joe-list','tony-hinchcliffe'].includes(id)
-  const size=jay?1:luis?.9:fitted?.705:.86+(build-1)*.55
+  const size=jay?1.065:luis?1.035:fitted?.85:.93+(build-1)*.5
   const long=['leather','track','hood','jacket'].includes(top)
   const tank=['tank','singlet'].includes(top)||luis
   const shirt=design.shirt,accent=design.accent
@@ -152,9 +194,9 @@ function tailoring(id){
   const hips=build*.92+(fitted?.22:.08)
   const seed=[...id].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,0)
   return {...design,id,jay,luis,fitted,size,long,tank,sleeve,hips,seed,shirt,accent,
-    skin:jay?0xf0a87c:luis?0xeea37d:design.skin==='#ffc59c'?0xf5ac81:design.skin,
+    skin:jay?0xed9b70:luis?0xde8756:design.skin==='#ffc59c'?0xf3a276:design.skin,
     pants:jay?denim:design.pants,
-    height:jay||luis?1:height,width:jay||luis?1:.97+(build-1)*.64}
+    height:jay||luis?1:height,width:jay?1:luis?1.085:1.01+(build-1)*.61}
 }
 
 // Prints wrap around the complete chest. Lapels, seams, badges, buttons and
@@ -192,8 +234,16 @@ function screenPrint(c,k){
   }
   if(top==='jacket'||top==='leather'||top==='vest'){
     if(detail==='varsity'){
-      lettering('PHL',60,-56,127,cream,-112)
-      block(dark,-256,182,512,74);block(shirt,-256,199,512,11);block(shirt,-256,219,512,8)
+      emblem('#131120','M-116 -256 H116 L72 -151 L34 -76 L0 54 L-34 -76 L-72 -151 Z')
+      for(const side of [-1,1]){
+        c.save();c.scale(side,1)
+        emblem('#073a29','M95 -256 H124 L38 -90 L0 65 L0 23 Z')
+        emblem(cream,'M102 -256 H112 L27 -71 L0 53 L0 34 Z')
+        emblem('#062f22','M93 141L203 83L209 101L94 157Z')
+        emblem(cream,'M93 137L203 79L206 88L94 148Z')
+        c.restore()
+      }
+      block('#042d21',-256,197,512,59);block(cream,-256,205,512,13);block(shirt,-256,228,512,10)
     }else{
       emblem(id==='steve-rannazzisi'||id==='mark-normand'?cream:dark,'M-108 -256H108L65 256H-65Z')
       for(const side of [-1,1]){
@@ -208,8 +258,9 @@ function screenPrint(c,k){
     }
   }
   if(top==='button'||top==='plaid'||detail==='varsity'){
-    block('#17132166',-8,-256,16,512)
-    for(let y=-170;y<250;y+=75)dot(cream,0,y,6)
+    const opening=detail==='varsity'?36:-256
+    block('#17132166',-8,opening,16,256-opening)
+    for(let y=detail==='varsity'?54:-170;y<250;y+=detail==='varsity'?52:75)dot(cream,0,y,7)
     if(detail==='bow'){
       emblem(accent,'M-69 -218L0 -190L69 -218V-127L0 -158L-69 -127Z')
       dot('#ab122f',0,-173,18)
@@ -300,13 +351,18 @@ function jersey(parent,kit) {
       c.save();c.scale(s,1)
       paint('#fdb91e','M114 -256H150L256 -8V170Z M244 180L135 256H99Z')
       paint('#faf2c4','M160 -256H174L256 -74V-52Z')
-      paint('#db8f0f','M0 93L89 19L108 -59L0 -98L94 -52L74 12Z')
+      paint('#ffb51a','M0 -139L105 -256H130L0 -111Z')
+      paint('#0a0814','M0 -146L99 -256H81L0 -167Z')
       c.restore()
     }
-    paint('#ffc536','M-7 67L-44 12L-78 -50L2 -82L76 -49L54 -15L41 -24L14 21L16 -6L-33 -28L-3 1L28 4Z')
-    paint('#151326','M-53 -46L-4 -40L6 -25Z M23 -40L55 -51L33 -33Z')
-    c.font='italic 900 74px Impact,Arial Black,sans-serif'
-    c.textAlign='center';c.fillStyle='#fff5cf';c.fillText('GOMEZ',0,134,246)
+    // Coiled gold snake from the black jersey, readable at match distance.
+    const coil='M69 -39C9 -124 -131 -87 -104 -24C-80 30 70 -12 78 47C86 93 3 91 -38 93Q-95 96 -120 145Q-72 115 -4 124C144 144 174 26 70 -4C11 -21 -72 -14 -56 -45Q-37 -72 21 -39Z'
+    paint('#c8750a',coil)
+    paint('#ffd046','M49 -65C-53 -122 -164 -49 -83 0C-50 21 37 3 72 36C46 -8 -96 19 -81 -47Q-61 -85 49 -65Z M-111 136Q-81 98 -16 100C119 106 100 49 84 28C146 68 74 121 -3 113Q-74 106 -111 136Z')
+    paint('#ffc338','M-9 -73L56 -78L115 -44L73 -35L56 -18L13 -41Z')
+    paint('#321e15','M33 -64L61 -56L53 -48Z M62 -33L116 -44L86 -32Z')
+    paint('#fff1a5','M59 -37L71 -36L65 -18Z M50 -68L83 -59L105 -48Z')
+    paint('#ef4238','M83 -34L132 -25L153 -31L138 -22L152 -10L128 -20Z')
   }else screenPrint(c,kit)
   // Drape shading: creases from each armpit, gathers above the hem and the
   // shadow under the neckband. Baked into the print, so they cost nothing.
@@ -321,11 +377,17 @@ function jersey(parent,kit) {
     crease(s*222,-150,s*170,-118,s*118,-128,9)
     crease(s*226,-112,s*176,-70,s*132,-64,11)
     crease(s*230,-70,s*196,-14,s*158,6,8)
-    if(!luis&&!kit.fitted){
+    if(!luis){
       crease(s*84,150,s*72,205,s*82,252,10)
       crease(s*176,120,s*158,190,s*170,252,12)
       crease(s*-8+20,176,s*6+14,214,s*-4+18,252,7)
     }
+    // Cut the dark and bright planes of folds into the garment texture.
+    c.save();c.scale(s,1)
+    paint('#04062152','M240 -160L130 -91L187 -105L82 -43L222 -94Z M229 45L112 96L187 72L65 146L242 78Z')
+    paint('#fff5cb2b','M218 -101L101 -46L179 -74Z M213 92L74 143L156 121Z')
+    paint('#09061766','M215 150Q68 215 14 178L84 191L135 165L107 188Z')
+    c.restore()
   }
   const shade=c.createLinearGradient(0,-256,0,-204)
   shade.addColorStop(0,'#00001466');shade.addColorStop(1,'#00001400')
@@ -357,7 +419,8 @@ function face(parent,kit) {
     alphaTest:.4,roughness:.82})
   const geo=new THREE.BufferGeometry()
   const head=new THREE.Mesh(geo,mat)
-  head.scale.y=1/Math.sqrt(kit.height)
+  const portraitSize=kit.fitted?1.15:1.105
+  head.scale.set(portraitSize,portraitSize/Math.sqrt(kit.height),portraitSize)
   head.visible=false
   parent.add(head)
   function build({image}){
@@ -480,7 +543,7 @@ function buildTorso(parent,mat,kit){
   const {jay,luis,skin,top,shirt,accent,detail,width}=kit
   const print=jersey(parent,kit)
   sculpt(parent,mat,(shape,oval,cord)=>{
-    const w=jay?.174:.149*width
+    const w=jay?.174:.155*width
     shape(skin,[[.789,.15],[.918,w,w*.86],[.981,w*.82,w*.74,skin,.036,.028],
       [1.034,w*.76,w*.6,skin,.051,.065],[1.087,w*.37,w*.36,skin,.05,.069],
       [1.117,.002,.002,skin,.039,.061]],16,relief('neck',1,1,.8,1.1))
@@ -522,10 +585,23 @@ function buildTorso(parent,mat,kit){
             [s*(.209+a),.928,.038],[s*(.215+a),.82-.015*j,.056]])
         }
       }
-      const lock=[[-.147,1.133,.098],[-.15,1.006,.154],[-.173,.89,.183],[-.149,.773,.236],[-.17,.648,.27],[-.134,.531,.264]]
-      for(let i=0;i<5;i++){
-        const path=lock.map(([x,y,z],j)=>[x+.017*i+.011*sin(i+j),y-.021*i,z+i*.004])
-        cord(i===2?0x54291e:0x341a17,.019,path,9)
+      // The layers sweep around the collar, over the raised chest and
+      // taper into separate ends instead of vanishing inside the jacket.
+      for(const s of [-1,1])for(let i=0;i<3;i++){
+        const layers=[],glint=[]
+        for(let j=0;j<=18;j++){
+          const u=j/18
+          const y=1.172-u*((s<0?.80:.63)-.083*i)
+          const front=ease(u,0,.52)
+          const sweep=ease(u,0,.31)
+          const x=.059*(1-front)+s*(.113+sweep*(.042+i*.031+.034*sin(u*9+i*.69)))
+          const z=.095+front*(.229-.017*i)-.042*ease(u,.69,1)
+          const r=(.06-.009*i)*(.06+.94*sweep)*(1-.94*ease(u,.55,1))
+          layers.unshift([y,r,r*.58,0x361b16,x,z])
+          if(j>1&&j<17)glint.push([x+s*r*.26,y,z+r*.55])
+        }
+        shape(0x361b16,layers,10)
+        cord(i===0?0x86422a:0x66311f,.0045,glint)
       }
     }
     if(top==='hood'||detail==='hood'){
@@ -572,7 +648,7 @@ function buildHips(parent,mat,kit){
       }
     }else if(!luis){
       shape(pants,[[-.168,.19*hips,.084*hips],[-.14,.26*hips,.13*hips],
-        [-.086,.303*hips,.175*hips],[.032,.299*hips,.197*hips],[.098,.27*hips,.18*hips]])
+        [-.086,.303*hips,.193*hips],[.032,.312*hips,.218*hips],[.098,.27*hips,.18*hips]])
       shape(ink,[[-.065,.299*hips,.199*hips],[.035,.305*hips,.192*hips]])
     }else{
       shape(black,[[-.19,.221,.106],[-.151,.294,.145],[-.104,.309,.185],[.012,.312,.206],[.128,.301,.221]])
@@ -666,7 +742,7 @@ function buildArm(parent,mat,kit,side){
   // Turned hems: a stitch line, a rolled lip and a shadowed opening.
   const hem=new THREE.Color(sleeve).multiplyScalar(.66)
   const upper=sculpt(parent,mat,(shape,oval,cord)=>{
-    const biceps=[[.416,.132],[.527,.14],[.58,.139],[.71,.122],[.76,.115],[.803,.108]]
+    const biceps=[[.416,.132],[.527,.15],[.58,.148],[.71,.122],[.76,.115],[.803,.108]]
     if(!jay&&!tank){
       if(!long)shape(skin,biceps,16,brawn)
       shape(sleeve,[[-.30,.019],[-.25,.098],[-.16,.14],[.02,.169],[.25,.166],[.42,.155],[.474,.156],
@@ -674,7 +750,7 @@ function buildArm(parent,mat,kit,side){
       if(detail==='sport'||top==='track'||detail==='varsity'||detail==='stripe'){
         for(let i=0;i<2;i++)shape(i?accent:white,[[.311+i*.079,.164],[.351+i*.079,.164]],16,brawn)
       }
-    }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.083],[-.14,.134],[.03,.157],[.19,.156],[.315,.142],...biceps],16,brawn)
+    }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.083],[-.14,.134],[.03,.161],[.19,.161],[.315,.137],...biceps],16,brawn)
     if(jay){
       shape(black,[[-.30,.014],[-.24,.093],[-.16,.141],[.02,.164],[.26,.169],[.41,.158],[.49,.163],[.508,.171,.171,0x3b3a4d],[.526,.172,.172,ink],[.54,.168,.168,ink],[.543,.137,.137,ink]],16,brawn)
       for(let j=0;j<3;j++)cord(j===0?white:0xae2439,.016,[[-.094,.215+.075*j,side*.136],[0,.258+.075*j,side*.172],[.085,.184+.075*j,side*.138]])
@@ -689,7 +765,7 @@ function buildArm(parent,mat,kit,side){
         shape(trim,[[.79,.103],[.83,.106],[.859,.104,.104,white],[.888,.102,.102,trim],
           [.932,.098,.098,white],[.956,.097,.097,trim],[1.052,.09],[1.063,.078]],16,grip)
       }else if(top==='track')shape(accent,[[.915,.092],[.955,.089]],16,grip)
-    }else shape(skin,[[.185,.102],[.215,.113],[.36,.107],[.704,.081],[.957,.067],[1,.07],[1.016,.064],[1.02,.051]],16,grip)
+    }else shape(skin,[[.185,.102],[.215,.113],[.36,.116],[.51,.106],[.704,.081],[.957,.067],[1,.07],[1.016,.064],[1.02,.051]],16,grip)
     if(jay||detail==='ink'){
       // Blackwork band and recessed diamond tattoo.
       shape(0x48363b,[[.436,.105],[.477,.103],[.495,.104,.104,skin],[.514,.104,.104,skin],[.521,.102],[.557,.099]],16,grip)
@@ -700,7 +776,7 @@ function buildArm(parent,mat,kit,side){
   })
   // +X is the inside of either grip. The index and the thumb are on the
   // same side, toward the fighter in guard and underneath a straight punch.
-  const scale=jay?1:.72+size*.32
+  const scale=jay?1:.82+size*.29
   const fist=sculpt(parent,mat,(shape,oval,cord,rings,solid)=>{
     const glove=jay?black:skin
     const wrist=size/scale
@@ -882,8 +958,8 @@ export function createFighter(id) {
     rig.position.set((p.dir||1)*(fall*.93+(roundhouse?.4*kick:0)),floorGap*fall+.13*sin(fall*PI)+rebound,0)
     torso.position.copy(hip)
     let tilt=-.119-.245*leap+.15*wave+.12*draw-.12*reach+.115*wind+.38*hit+.26*chamber+.27*kick-.13*guard-.30*run+.096*taunt+.095*win-.074*air+.25*fall
-    let turn=(jay?.58:.68)-loose*rear+.24*draw+.45*wave-.41*reach+.27*wind-.13*chamber+.25*guard-.3*win-.17*salute+.51*fall
-    tilt+=act.tilt
+    let turn=(jay?.58:.68)-loose*(jay?.14:.26+rear*.4)+.24*draw+.45*wave-.41*reach+.27*wind-.13*chamber+.25*guard-.3*win-.17*salute+.51*fall
+    tilt+=act.tilt-.095*loose
     turn+=act.turn
     if(grip){
       tilt+=(grip.tilt-tilt)*grip.weight
@@ -900,7 +976,7 @@ export function createFighter(id) {
     pelvis.position.copy(hip)
     pelvis.rotation.set(0,.5-.21*reach+act.hipTurn+(roundhouse?.92*sin(pivot):0),.06*chamber-.055*reach)
     fit(pelvis)
-    head.position.copy(local(.084+.03*guard,1.174-.035*guard+.036*salute,.07))
+    head.position.copy(local(.066+.03*guard,1.19-.035*guard+.036*salute,.07))
     head.position.x-=fall*.132
     head.position.z+=.023
     head.rotation.set(-.038+.07*guard,.05+sin(bob*.6)*.03-.082*wind+act.yaw,
@@ -908,11 +984,11 @@ export function createFighter(id) {
     for(const limb of limbs){
       const {side,thigh,shin,shoe,upper,lower,fist}=limb
       const near=side===1
-      const legBase=V(shift-side*(jay?.138:.11*hips),h-.019,side*(jay?.163:.144*hips))
+      const legBase=V(shift-side*(jay?.138:.11*hips),h-.046,side*(jay?.135:.106*hips))
       const step=stepSwing*side
       const lift=motion*Math.max(0,cos(stride)*side)
       const ankle=V(
-        -side*(jay?.435:.445+loose*stance+.102*brace+.075*leap)+step*(run?.55:.377)+air*(near?.13:-.1),
+        -side*(jay?.49:.445+loose*(stance+.095)+.102*brace+.075*leap)+step*(run?.55:.377)+air*(near?.13:-.1),
         .155+lift*(run?.35:.188)+air*(near?.17:.44),
         side*(jay?.253:.231)
       )
@@ -943,7 +1019,10 @@ export function createFighter(id) {
       if(fall)ankle.lerp(V(.18-floorGap,near?.044:.26,.34*side),fall)
       // The knee folds upward as the shin chambers, then straightens into
       // the strike. The support leg stays grounded below the rotating pelvis.
-      const knee=joint(legBase,ankle,V(1,!near?chamber*.92:0,side*.31),.592,.558)
+      // In a side-on guard the back knee opens toward the camera. Bending
+      // both knees straight forward leaves the back shin nearly horizontal.
+      const open=near?(1-air)*(1-fall)*(1-(grip?.weight||0)):0
+      const knee=joint(legBase,ankle,V(1-.61*open,!near?chamber*.92:0,side*(.31+.62*open)),.592,.558)
       bone(thigh,legBase,knee)
       bone(shin,knee,ankle)
       limb.bendKnee(thigh,shin)
@@ -952,7 +1031,7 @@ export function createFighter(id) {
       if(luis){shoe.rotation.z+=lift*.49;shoe.rotation.y+=side*(.21-.46*lift)}
       if(roundhouse)shoe.rotation.y+=near?-1.68*chamber:sin(pivot+.7)
 
-      const shoulder=local(-side*(jay?.382:.301*width),.779+(!near?.047*reach:0),.044)
+      const shoulder=local(-side*(jay?.382:.293*width),.775+(!near?.047*reach:0),.022)
       const bounce=sin(bob+.9*side)*.027
       const wrist=near ?
         local(.06+guard*.16-reach*.21-wind*.13-chamber*.29-.11*run-step*.10,
@@ -969,8 +1048,8 @@ export function createFighter(id) {
         wrist.lerp(local(.501,.79,.387),chamber)
       }
       if(loose){
-        wrist.x+=loose*(near?-lead:lead)+(near?act.rearX:act.leadX)
-        wrist.y+=(near?act.rearY:act.leadY)-loose*(near?rear:lead*.5)
+        wrist.x+=loose*(near?-.149-lead*.56:.102+lead*.6)+(near?act.rearX:act.leadX)
+        wrist.y+=(near?act.rearY:act.leadY)+loose*(near?.058-rear*.45:-.032-lead*.5)
       }
       if(cast){
         const handY=1.37+1.05*ease(u,impact,impact+.26)
@@ -1021,7 +1100,7 @@ export function createFighter(id) {
         wrist.lerp(local(near?.065-tap:.335+tap,.913+.038*cos(u*PI*16),near?.492:.36),salute)
       }
       if(grip)wrist.lerp(V(...grip.wrists[+near]),grip.weight)
-      const elbow=joint(shoulder,wrist,V(-.57,-1,side*.35),.476,.481)
+      const elbow=joint(shoulder,wrist,V(near?-.57-.42*loose:-.57+.54*loose,-1,side*.35),.476,.481)
       if(fall)elbow.lerp(V(.153-floorGap,near?1.49:1.62,.55*side),fall)
       if(!near)elbow.lerp(shoulder.clone().lerp(wrist,.52),.95*reach)
       const aim=wrist.clone().sub(elbow).normalize()
@@ -1031,16 +1110,17 @@ export function createFighter(id) {
       limb.bendElbow(upper,lower)
       fist.position.copy(wrist)
       fist.quaternion.setFromUnitVectors(up,aim)
-      fist.rotateY(side*(jay?.37:1.17)*(near?1:1-.93*reach))
+      fist.rotateY(side*(jay?.37:near?1.17:.78)*(near?1:1-.93*reach))
     }
   }
+  inkContour(rig)
   update({dir:1,action:'idle',progress:0,y:0},0)
   function dispose(){
     const materials=new Set()
     root.traverse(node=>{
       if(node.geometry)node.geometry.dispose()
       node.skeleton?.dispose()
-      if(node.material)materials.add(node.material)
+      if(node.material)for(const m of [node.material].flat())materials.add(m)
     })
     for(const material of materials){
       material.map?.dispose()

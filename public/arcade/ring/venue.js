@@ -1,4 +1,45 @@
 import { ink, white, gold, red, cyan, rect, oval, shape, text, line, star, grad, glow } from './art.js'
+import {stageImage} from '../../stages.js'
+
+// The house screens cut to the pair fighting for a fall. Reuse preloaded
+// cast portraits, including the same artwork as the character selector.
+function screens(c,g,s,t){
+  const lead=s.players.find(p=>p.action==='pin')||s.players.find(p=>p.action==='toss')
+  const seat=lead?.index??Math.floor(t/5)%s.players.length
+  for(const d of [-1,1]){
+    const p=d<0?s.players[seat]:s.players[lead?.other??((seat+1)%s.players.length)]
+    const x=d<0?452:645,tint=[red,cyan,gold,'#69ed9c'][p.index]
+    c.save()
+    rect(c,x-6,107,195,128,ink)
+    rect(c,x,112,183,119,tint)
+    c.beginPath();c.rect(x+3,115,177,113);c.clip()
+    rect(c,x,115,183,113,grad(c,115,113,ink,tint))
+    for(let j=0;j<8;j++)shape(c,[x+92,180,x+j*45-130,111,x+j*45-106,111],tint+'68')
+    if(!g.bust?.(c,p.character,x+92,279,165,-d))g.head(c,p.character,x+92,159,104,-d)
+    for(let i=0;i<112;i+=4)rect(c,x,115+i,183,1.2,'#05031377')
+    c.restore()
+  }
+  text(c,lead?.action==='pin'?'PIN':'VS',640,160,36,55,gold,8)
+}
+
+function grandstand(c,g,s,t){
+  // Sample only the audience band. The ring itself covers the lower rows.
+  for(const [i,id,y,h] of [[0,'store',.494,.134],[1,'mothership',.582,.14]]){
+    const image=stageImage(id,g.preview)
+    if(!image.naturalWidth){crowd(c,t,i,0,1320,174+i*85,29,.9);continue}
+    for(let x=i?-90:0;x<1280;x+=742)
+      c.drawImage(image,0,y*image.naturalHeight,image.naturalWidth,h*image.naturalHeight,x,114+i*80,742,99)
+    rect(c,0,114+i*80,1280,99,grad(c,114+i*80,99,'#100831eb','#23144565','#0a0628ca'))
+  }
+  rect(c,0,181,1280,18,ink)
+  for(let x=-60;x<1280;x+=62){
+    const light=x<640?red:cyan
+    const dx=x+(t*76)%62
+    for(let i=0;i<3;i++)shape(c,[dx+i*9,184,dx+8+i*9,190,dx+i*9,196,dx+4+i*9,190],light)
+  }
+  for(const x of [0,1080])for(let i=0;i<5;i++)crowd(c,t,3+i,x,200+x,335+i*54,40,1.07)
+  screens(c,g,s,t)
+}
 
 // The overhead lights, ringside audience and raised ring are drawn in depth order.
 function crowd(c,t,row,x0,x1,y,step,scale){
@@ -41,24 +82,20 @@ function post(c,x,y){
   }
 }
 
-export function backdrop(c,t){
+export function backdrop(c,g,s,t){
   rect(c,-12,-12,1304,744,grad(c,0,490,'#08071a','#32205d','#0e102c','#061222'))
+  grandstand(c,g,s,t)
   for(let i=0;i<7;i++){
     const x=45+i*196, pt=x+280*Math.sin(i*3.5+t*.64)
     shape(c,[x-17,103,x+17,103,pt+140,330,pt-140,330],i%2?'#2ccfff1d':'#fa3f7b21')
   }
-  crowd(c,t,1,0,1320,212,24,.72)
-  line(c,[0,237,1280,237],'#090921',26)
-  line(c,[0,233,1280,233],'#ad67c7',4)
-  crowd(c,t,2,0,1320,279,30,.9)
-  for (const x of [0,1080]){
-    for(let i=0;i<5;i++)crowd(c,t,3+i,x,200+x,335+i*54,40,1.07)
-  }
+  rect(c,0,102,1280,18,'#090921')
+  for(let i=0;i<42;i++)line(c,[i*32,103,i*32+16,118,i*32+32,103],'#534865',3)
   for(let i=0;i<22;i++){
     const x=10+i*60
     const bright=.5+.5*Math.sin(t*3+i*.75)
     glow(c,x,113,34+bright*16,i%2?'#37d0ffa8':'#ee518aaa')
-    oval(c,x,113,9,5,bright>.7?white:'#beb5ea')
+    for(const dx of [-13,0,13])oval(c,x+dx,113,5,4,bright>.65?white:'#beb5ea')
   }
   const blink=640+560*Math.sin(Math.floor(t*4)*875)
   glow(c,blink,260,42,'#d5ffffbb')
@@ -72,7 +109,16 @@ export function backdrop(c,t){
   rect(c,411,667,458,53,ink)
   text(c,'BACKSTAGE GAMES',640,696,30,345,gold)
   for(const x of [446,486,794,834])star(c,x,695,12,white)
-  shape(c,[185,301,1095,301,1220,656,60,656],grad(c,301,354,'#416188','#91afd0','#6487ab'),ink,6)
+  shape(c,[185,301,1095,301,1220,656,60,656],grad(c,301,354,'#222249','#638ab5','#375182'),ink,6)
+  c.save();c.clip()
+  for(const d of [-1,1]){
+    const color=d<0?'#ef2551':'#08d7fc'
+    const x=640+d*475
+    shape(c,[x-d*60,290,x+d*128,290,x+232*d,661,x-124*d,661,x-21*d,520,x-89*d,510,x+48*d,371,x-93*d,411],color+'55')
+    for(let i=0;i<5;i++)line(c,[x-d*(50+i*21),293,x+d*(30-i*21),661],color+'36',4)
+  }
+  for(let i=0;i<200;i++)rect(c,60,301+i*1.8,1160,.75,'#e2eaff13')
+  c.restore()
   shape(c,[205,313,1075,313,1195,644,85,644],null,'#e4f4ff95',3)
   for(let i=0;i<36;i++){
     const x=640+Math.sin(i*409)*400,y=344+Math.sin(i*67)*9+i*8
@@ -80,8 +126,12 @@ export function backdrop(c,t){
   }
   c.save()
   c.translate(640,478);c.scale(1,.52);c.rotate(-.06)
-  oval(c,0,0,240,240,'#2c5071','#c3d5dc',5)
-  oval(c,0,0,216,216,'#3c6082','#859fc2',3)
+  oval(c,0,0,240,240,'#132247','#c3d5dc',5)
+  oval(c,0,0,216,216,'#243e69','#859fc2',3)
+  for(let j=0;j<60;j++){
+    const a=j*Math.PI/30
+    line(c,[Math.cos(a)*218,Math.sin(a)*218,Math.cos(a)*236,Math.sin(a)*236],j<30?red:cyan,5)
+  }
   for(let i=-2;i<=2;i++)star(c,i*52,-109+Math.abs(i)*9,19,'#9cb9cc')
   c.transform(1,0,-.12,1,0,0)
   text(c,'THE LAST',0,-27,95,355,'#f6efdb')

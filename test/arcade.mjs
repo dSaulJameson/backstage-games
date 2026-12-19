@@ -4,12 +4,30 @@ import {readFileSync} from 'node:fs'
 import {catalog} from '../public/arcade/catalog.js'
 import {CPU,Session,supports} from '../public/arcade/session.js'
 import {createArcade} from '../arcade.mjs'
+import {aimDirection} from '../public/arcade/minis/game.js'
 
 const roster=JSON.parse(readFileSync(new URL('../roster.json',import.meta.url)))
 function make(id,count,offset=0,seed=62){
   const seats=Array.from({length:count},(_,i)=>({character:roster[(i+offset)%roster.length].id,skill:.62,isBot:true}))
   return new Session(catalog,roster,{id,seats,seed})
 }
+test('Snowball Fight keeps taps responsive, repeats held throws, and ignores shielded targets',()=>{
+  const seats=roster.slice(0,2).map(f=>({character:f.id,isBot:false,skill:.5}))
+  const run=new Session(catalog,roster,{id:'snowball',seats,seed:19})
+  run.intro=0
+  const round=run.state.round
+  const [a,b]=round.players
+  Object.assign(a,{x:460,y:360,fx:1,fy:0})
+  Object.assign(b,{x:740,y:395,invuln:1})
+  assert.deepEqual(aimDirection(round,a),[1,0,null])
+  b.invuln=0
+  assert.ok(aimDirection(round,a)[1]>0)
+  for(let i=0;i<60;i++)run.advance([16,0])
+  assert.equal(a.stats.thrown,3)
+  run.advance([0,0])
+  run.advance([16,0])
+  assert.equal(a.stats.thrown,4)
+})
 test('Every arcade simulation finishes and ranks every seat. Tours return from five real minigames.',()=>{
   for(const [id,game] of catalog){
     assert(supports(game,game.maxPlayers),id)
@@ -90,6 +108,49 @@ test('A full solo run visits each venue, beats the boss and scrolls forward',()=
   }
   assert.equal(stops.size,5)
   assert(boss&&run.state.win)
+})
+test('A teammate can extend a hit streak for double points, then the window expires',()=>{
+  const run=make('hecklers',2)
+  run.intro=0
+  const s=run.state,[a,b]=s.players
+  const target=p=>({...s.enemies[0],x:p.x+75,y:p.y,lock:240,hp:99,max:99})
+  s.enemies=[target(a),target(a),target(a),target(a),target(b)]
+  run.advance([16,0])
+  for(let t=0;t<6;t++)run.advance([0,0])
+  assert.equal(s.streak,4)
+  assert.equal(a.points,220)
+  run.advance([0,16])
+  for(let t=0;t<6;t++)run.advance([0,0])
+  assert.equal(s.multiplier,2)
+  assert.equal(b.points,110)
+  for(let t=0;t<120;t++)run.advance([0,0])
+  assert.equal(s.streak,0)
+  assert.equal(s.multiplier,1)
+  assert.equal(s.best,5)
+})
+test('A timed kickout tap grants a double escape and hype only once per count',()=>{
+  const run=make('wrestling',2)
+  run.intro=0
+  const [a,b]=run.state.players
+  Object.assign(a,{x:-50,z:0})
+  Object.assign(b,{x:0,z:0,action:'down',elapsed:1,downFor:3,hp:70})
+  run.advance([32,0])
+  assert.equal(a.action,'pin')
+  assert.equal(b.needed,6)
+  run.advance([0,16])
+  assert.equal(b.taps,1)
+  for(let t=0;t<33;t++)run.advance([0,0])
+  run.advance([0,16])
+  assert.equal(b.taps,3)
+  assert.equal(b.hype,8)
+  for(let t=0;t<5;t++)run.advance([0,0])
+  run.advance([0,16])
+  assert.equal(b.taps,4)
+  assert.equal(b.hype,8)
+  for(let t=0;t<38;t++)run.advance([0,0])
+  run.advance([0,16])
+  assert.equal(b.action,'stand')
+  assert.equal(b.hype,16)
 })
 test('The server controls the room, seats and finish, including CPU replacement',()=>{
   const arcade=createArcade(roster,()=> 'TESTS',(ws,m)=>{ws.msg=m})

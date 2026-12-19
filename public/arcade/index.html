@@ -63,6 +63,7 @@
 <label id="countLabel">Seats <select id="count"></select></label>
 <div id="room" hidden><label>Room <strong id="roomCode"></strong></label><button id="invite">Copy invite</button></div>
 <div id="seats"></div>
+<button id="quick" class="primary">Play now</button>
 <button id="action" class="primary"></button>
 <p id="hint"></p>
 </aside>
@@ -71,6 +72,7 @@
 <section id="play" hidden>
 <div id="monitor">
 <canvas id="field" width="1280" height="720" aria-label="Game board"></canvas>
+<div id="boardMenu" hidden></div>
 <div id="overlay" hidden></div>
 <div id="touch">
 <div class="pad"><button data-mask="4">▲</button><button data-mask="1">◀</button><button data-mask="8">▼</button><button data-mask="2">▶</button></div>
