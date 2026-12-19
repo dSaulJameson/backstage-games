@@ -31,12 +31,12 @@ function arm(c,f,p,shoulder,elbow,hand,near=false){
   const sleeved=['jacket','leather','hood','track'].includes(f.top)
   const fabric=f.detail==='varsity'?white:f.shirt
   const shirt=sleeved||['tee','plaid','button','overall'].includes(f.top)
-  link(c,shoulder,elbow,14*b,9*b,shirt?fabric:f.skin)
+  link(c,shoulder,elbow,16*b,10*b,shirt?fabric:f.skin)
   if(shirt&&!sleeved){
     const hem=shoulder.map((v,i)=>v+(elbow[i]-v)*.57)
     link(c,hem,elbow,10*b,8*b,f.skin)
   }
-  link(c,elbow,hand,11*b,7*b,sleeved?fabric:f.skin)
+  link(c,elbow,hand,12.5*b,7.5*b,sleeved?fabric:f.skin)
   c.save();c.translate(...elbow)
   c.rotate(Math.atan2(hand[1]-elbow[1],hand[0]-elbow[0]))
   shape(c,[-10,-6,-6,-10,4,-10,8,-7,7,8,1,10,-7,9,-10,5],grad(c,-10,20,'#46415c','#231b31',ink),ink,1.6)
@@ -67,9 +67,9 @@ function arm(c,f,p,shoulder,elbow,hand,near=false){
 
 function leg(c,f,p,hip,knee,foot){
   const color=colors[p.index], b=Math.sqrt(f.build)
-  link(c,hip,knee,16*b,11*b,f.pants)
+  link(c,hip,knee,18*b,12*b,f.pants)
   const skates=p.character==='luis-j-gomez'
-  link(c,knee,foot,12*b,8*b,skates?f.skin:'#2a2240')
+  link(c,knee,foot,13*b,9*b,skates?f.skin:'#2a2240')
   c.save();c.translate(...knee)
   c.rotate(Math.atan2(foot[1]-knee[1],foot[0]-knee[0])-Math.PI/2)
   c.scale(b,Math.hypot(foot[0]-knee[0],foot[1]-knee[1])/46)
@@ -163,9 +163,9 @@ function pose(c,g,s,p){
   c.translate(0,88)
   const crouch=lock?16:tossing?29-lift*50:a==='recover'?unit(1-u*3.4)*27:0
   const ready=!(run||tossing||sweep||lock||tired||jab||pin)
-  const breath=ready?Math.sin(s.t*5+p.index*2.3):0
+  const breath=ready?Math.sin(s.t*5+p.index*2.3)+.31*Math.sin(s.t*10+p.index):0
   const hy=-80+crouch*.6+(run?-Math.abs(walk)*6:breath*2.4)
-  const x=lock?-5:tired?-17:tossing?14-lift*22:run?11:jab*18+breath*4
+  const x=lock?-5:tired?-17:tossing?14-lift*22:run?11:jab*21+breath*5
   const y=hy-39+crouch*.38
   if(f.detail==='varsity'){
     c.save();c.translate(x,y)
@@ -185,7 +185,7 @@ function pose(c,g,s,p){
   const reach=lock||tossing?52-lift*46:a==='rush'?97:run?48-walk*19:52+jab*57
   const up=tossing?-32-lift*34:lock?-10:tired?7:run?walk*16-8:-22+jab*23+breath*5
   arm(c,f,p,[x+13,y-7],[x+34+jab*22,y+11+up*.55],[x+reach,y+up])
-  c.save();c.translate(x,y);c.scale(f.build*1.1,1.1)
+  c.save();c.translate(x,y);c.scale(f.build*1.18,1.1)
   shape(c,[-24,-12,-6,-23,12,-22,23,-16,28,-5,25,6,19,22,22,36,0,45,-23,36,-19,16,-26,0],f.shirt,ink,3)
   const light=c.createLinearGradient(-23,0,23,0)
   light.addColorStop(0,'#7eeaffc7');light.addColorStop(.18,'#16091b74')
@@ -195,6 +195,13 @@ function pose(c,g,s,p){
   shape(c,[-23,0,-8,4,-16,7,1,10,-15,14,-12,21,-20,17],'#1412338c')
   shape(c,[15,3,24,-6,19,12,7,21,14,12,9,12],'#100e2459')
   line(c,[-21,-10,-12,-16,-4,-17],'#ddfeffba',1.8)
+  // Slashes of cloth light wrap around the ribcage and gather into the belt.
+  for(let j=0;j<4;j++){
+    const l=-11+j*7
+    shape(c,[l,12,l+5,19,l-2,22,l+1,18],j%2?'#fff2da33':'#0a072b80')
+  }
+  shape(c,[14,-15,23,-10,26,-2,18,-8,7,-5],'#ffdc9f5c')
+  line(c,[23,-8,25,0,19,18],'#ffbd7899',1.6)
   shape(c,[-16,-14,4,-23,14,-17,4,3],f.skin,ink,2)
   if(f.detail==='varsity'){
     shape(c,[-15,-14,3,1,16,-15,7,21,-7,20],'#181a24')

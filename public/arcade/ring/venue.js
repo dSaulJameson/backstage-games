@@ -1,5 +1,17 @@
 import { ink, white, gold, red, cyan, rect, oval, shape, text, line, star, grad, glow } from './art.js'
+import {art} from '../../art.js'
 import {stageImage} from '../../stages.js'
+
+let house
+export function loadStands(){
+  if(!globalThis.document?.querySelector('meta[name="stands-art"]'))return
+  if(!house){
+    const im=new Image()
+    im.src=art('/arcade/ring/stands.webp')
+    house={im,ready:im.decode().catch(()=>{})}
+  }
+  return house.ready
+}
 
 // The house screens cut to the pair fighting for a fall. Reuse preloaded
 // cast portraits, including the same artwork as the character selector.
@@ -23,6 +35,25 @@ function screens(c,g,s,t){
 }
 
 function grandstand(c,g,s,t){
+  if(!house)loadStands()
+  if(house?.im.naturalWidth){
+    const im=house.im
+    c.drawImage(im,-16,17,1312,315)
+    // The close bleacher sections flank the ramp. Lower rows in shadow.
+    for(const i of [0,1]){
+      c.save()
+      c.beginPath()
+      c.rect(i?1060:0,287,220,398)
+      c.clip()
+      const x=i?1050:0
+      c.drawImage(im,(im.width-332)*i,im.height*.35,332,im.height*.65,x,288,230,408)
+      rect(c,x,288,230,408,grad(c,288,408,'#05031a70','#0c0929ac','#040211cf'))
+      c.restore()
+    }
+    rect(c,0,89,1280,245,grad(c,89,245,'#05041617','#0c093370','#07051d77'))
+    if(s.players.length>2)screens(c,g,s,t)
+    return
+  }
   // Sample only the audience band. The ring itself covers the lower rows.
   for(const [i,id,y,h] of [[0,'store',.494,.134],[1,'mothership',.582,.14]]){
     const image=stageImage(id,g.preview)
@@ -89,7 +120,7 @@ function post(c,x,y){
 export function backdrop(c,g,s,t){
   rect(c,-12,-12,1304,744,grad(c,0,490,'#08071a','#32205d','#0e102c','#061222'))
   grandstand(c,g,s,t)
-  for(const d of [-1,1]){
+  if(!house?.im.naturalWidth)for(const d of [-1,1]){
     const x=640+d*344,tint=d===-1?red:cyan
     rect(c,x-149,165,298,44,ink)
     rect(c,x-149,166,298,41,grad(c,166,41,tint,tint+'7b',ink))

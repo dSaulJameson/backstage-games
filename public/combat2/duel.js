@@ -5,10 +5,17 @@ import {GRIP,positionThrow} from './grapple.js'
 const LEFT=1, RIGHT=2, JUMP=4, GUARD=8, PUNCH=16, KICK=32, SPECIAL=64
 const THROW=PUNCH|KICK
 const BURST=GUARD|SPECIAL, BREAK_COST=60
-const INTRO=180, BETWEEN=165, ROUND=90*60, LIMIT=5, GAP=.91
+const INTRO=180, BETWEEN=165, ROUND=90*60, LIMIT=5
+// Roots sit under the pelvis. The planted lead foot and raised fist each
+// reach almost one unit toward the opponent in a normal standing guard.
+export function stanceGap(a,b){
+  const small=Number(a.id==='joe-rogan')+Number(b.id==='joe-rogan')
+  return small===2?.91:small===1?1.22:1.98
+}
+const grabReach=(a,b)=>Math.max(GRIP.reach,stanceGap(a,b)+.14)
 const moves={
-  punch:{duration:22, impact:7, reach:1.45, damage:10, stun:14, push:1.9, stop:4},
-  kick:{duration:30, impact:12, reach:1.8, damage:15, stun:22, push:4.8, stop:6},
+  punch:{duration:22, impact:7, reach:2.2, damage:10, stun:14, push:1.9, stop:4},
+  kick:{duration:30, impact:12, reach:2.43, damage:15, stun:22, push:4.8, stop:6},
   jay:{duration:52, impact:20, reach:4.6, damage:29, stun:23, push:8.5, stop:9},
   luis:{duration:42, impact:16, reach:4.35, damage:14, stun:13, push:1.2, stop:5},
   fang:{impact:24, reach:4.85, damage:17, stun:22, push:7, stop:8}
@@ -17,7 +24,7 @@ const moves={
 // measured from the end of its travel, so the defender can jump the approach.
 const styles={
   blast:  {duration:46,impact:18,reach:5.8,damage:27,stun:19,push:7,stop:7},
-  dash:   {duration:45,impact:18,reach:1.6,damage:30,stun:21,push:7,stop:8,travel:2.9},
+  dash:   {duration:45,impact:18,reach:2.18,damage:30,stun:21,push:7,stop:8,travel:2.9},
   slam:   {duration:54,impact:23,reach:3,damage:34,stun:26,push:4,stop:10,lift:6.3,height:1.05},
   stun:   {duration:45,impact:19,reach:4.6,damage:20,stun:44,push:1.3,stop:7},
   drain:  {duration:45,impact:17,reach:2.7,damage:21,stun:19,push:3.2,stop:7,heal:13},
@@ -56,7 +63,7 @@ const tuning={
   'sienna-hubert-ross':{impact:25,damage:36,stun:27},
   'nina-kharoufeh':{duration:36,impact:18,damage:38,push:9},
   'mark-normand':{duration:39,impact:15,travel:3.2,damage:27},
-  'annie-lederman':{reach:1.9,travel:2.6,height:1.6,lift:4},
+  'annie-lederman':{reach:2.28,travel:2.6,height:1.6,lift:4},
   'bert-kreischer':{duration:52,impact:22,travel:3.6,damage:32,push:10},
   'katherine-blanford':{travel:2.5,reach:2.4,stun:27,push:2},
   'james-donald-forbes-mccann':{impact:21,travel:3.5,lift:4},
@@ -109,6 +116,14 @@ const skills={
 const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
 const attacking=p=>p.action==='punch'||p.action==='kick'||p.action==='special'
 const technique=p=>p.action==='special'?signature(p):moves[p.action]
+function reachOf(p,q,move){
+  if(p.id==='joe-rogan'||q.id==='joe-rogan'){
+    if(move===moves.punch)return 1.45
+    if(move===moves.kick)return 1.8
+    if(p.id==='joe-rogan')return p.reach
+  }
+  return move.reach
+}
 const meter=(p,n)=>{p.energy=clamp(p.energy+n,0,100)}
 
 const preview=[
@@ -120,10 +135,13 @@ export function duelPick(roster,id){
   if(id==='luis'||id==='luis-j-gomez')id=roster?.length?'luis-j-gomez':'luis'
   return (roster?.length?roster:preview).find(f=>f.id===id)
 }
-function player({id,kind,moveName},seat,wins=0){
-  const {impact,reach}=signature({id,kind})
+function player({id,kind,moveName},seat,opponent,wins=0){
+  const move=signature({id,kind})
+  // Tiny mirror matches have a different footprint. In either matchup the
+  // Pocket Roundhouse must start within .11 units of a point-blank stance.
+  const reach=id==='joe-rogan'?stanceGap({id},opponent)+.11:move.reach
   return {
-    id,kind,moveName,impact,reach,seat,wins,x:seat?2:-2,y:0,dir:seat?-1:1,vx:0,vy:0,hp:250,energy:50,
+    id,kind,moveName,impact:move.impact,reach,seat,wins,x:seat?2:-2,y:0,dir:seat?-1:1,vx:0,vy:0,hp:250,energy:50,
     action:'intro',progress:0,frame:0,duration:INTRO,combo:0,comboTime:0,
     jumps:0,boost:0,immune:0,perfect:0,guardCooldown:0,dashCooldown:0,
     held:0,pending:0,buffer:0,jumpBuffer:0,lastTap:0,tapWindow:0,dash:0,chord:0,button:0,
@@ -137,7 +155,7 @@ export function createDuel({roster,first='jay',second,cpu=true,difficulty='norma
   const left=duelPick(roster,first)??cast[0]
   const right=duelPick(roster,second)??cast.find(f=>f.id!==left.id)??left
   return {
-    players:[left,right].map(({id,move},seat)=>player({id,kind:move.kind,moveName:move.name},seat)),
+    players:[left,right].map(({id,move},seat)=>player({id,kind:move.kind,moveName:move.name},seat,seat?left:right)),
     cinematic:null,cinematics:!!roster?.length,
     phase:'intro',age:0,round:1,seconds:90,winner:-1,events:[],serial:0,freeze:0,
     clock:ROUND,seed:seed>>>0,cpu:!!cpu,difficulty:Object.hasOwn(skills,difficulty)?difficulty:'normal',
@@ -202,9 +220,9 @@ function bot(s){
   if(canBreakCombo(s,p)&&!(p.held&SPECIAL)&&random(s)<skill.guard*.55)return s.plan=BURST
   if(p.action==='thrown')return s.plan=p.frame<GRIP.escape&&random(s)<skill.guard?THROW:0
   if(p.action==='throw'||p.action==='grab')return s.plan=0
-  if(q.action==='grab'&&q.frame<GRIP.catch&&d<=GRIP.reach&&random(s)<skill.guard)return s.plan=JUMP
+  if(q.action==='grab'&&q.frame<GRIP.catch&&d<=grabReach(p,q)&&random(s)<skill.guard)return s.plan=JUMP
   if(!p.duration&&!p.y&&!q.y&&q.action==='block'&&random(s)<skill.focus){
-    return s.plan=d<=GRIP.reach?THROW:toward
+    return s.plan=d<=grabReach(p,q)?THROW:toward
   }
   if(p.landed&&random(s)<skill.focus){
     if(p.action==='punch')return s.plan=KICK
@@ -213,16 +231,17 @@ function bot(s){
   if(attacking(q)&&q.frame<=technique(q).impact){
     if(q.action==='special'&&q.kind==='counter'&&random(s)<skill.focus)return s.plan=0
     const attack=technique(q)
-    if(d<attack.reach+(attack.travel||0)+.22){
+    if(d<reachOf(q,p,attack)+(attack.travel||0)+.22){
       if(p.kind==='counter'&&p.energy>=40&&!p.duration&&random(s)<skill.focus)return s.plan=SPECIAL
       if(random(s)<skill.guard)return s.plan=q.action==='special'&&random(s)<.26?JUMP|toward:GUARD
     }
   }
-  if(p.y===0&&Math.abs(p.x)>4&&d<1.6&&random(s)<.33)return s.plan=JUMP|toward
+  const kickReach=reachOf(p,q,moves.kick)
+  if(p.y===0&&Math.abs(p.x)>4&&d<kickReach&&random(s)<.33)return s.plan=JUMP|toward
   if(canSpecial&&d<p.reach+(signature(p).travel||0)-.08&&random(s)<skill.special)return s.plan=SPECIAL
   if(canSpecial&&p.id==='joe-rogan'&&d>=p.reach-.08&&d<1.6)return s.plan=toward
-  if(d>1.59)return s.plan=toward|(p.y===0&&random(s)<.12?JUMP:0)
-  if(random(s)<skill.focus)return s.plan=d>1.27||random(s)<.31?KICK:PUNCH
+  if(d>kickReach-.16)return s.plan=toward|(p.y===0&&random(s)<.12?JUMP:0)
+  if(random(s)<skill.focus)return s.plan=d>reachOf(p,q,moves.punch)-.08||random(s)<.31?KICK:PUNCH
   return s.plan=random(s)<.5?0:toward===LEFT?RIGHT:LEFT
 }
 
@@ -282,7 +301,7 @@ function startGrab(p){
   p.buffer=p.pending=p.perfect=0
 }
 
-function advance(s,p,opponentX,opponentCombo){
+function advance(s,p,opponentX,opponentCombo,gap){
   if(p.comboTime&&!--p.comboTime)p.combo=0
   if(p.duration&&++p.frame>=p.duration){
     if(p.action==='hit'&&opponentCombo>=3)p.immune=10
@@ -322,22 +341,23 @@ function advance(s,p,opponentX,opponentCombo){
   const speed=signature(p)===moves.jay?3.55:p.kind==='slam'?3.65:p.kind==='dash'?4.4:4.18
   if(p.action==='hit'){
     if(p.pull){
-      p.vx=Math.sign(opponentX-p.x)*Math.min(14,Math.max(0,Math.abs(opponentX-p.x)-1.08)*60/p.pull)
-      p.pull--
+      p.vx=Math.sign(opponentX-p.x)*Math.min(14,Math.max(0,Math.abs(opponentX-p.x)-gap-.08)*60/p.pull)
     }else p.vx*=.89
   }else if(p.action==='dash'){
     if(p.frame>=7)p.vx*=.7
   }else if(attacking(p)){
-    const follow=p.link&&p.frame<10&&(opponentX-p.x)*p.dir>1.18
+    const follow=p.link&&p.frame<10&&(opponentX-p.x)*p.dir>gap+.08
     p.vx=follow?p.dir*3.65:air?axis*speed*.8:0
     const move=technique(p)
     if(move.travel&&p.frame>=4&&p.frame<move.impact){
-      const remaining=Math.max(0,(opponentX-p.x)*p.dir-GAP)
+      const remaining=Math.max(0,(opponentX-p.x)*p.dir-gap)
       p.vx=p.dir*Math.min(remaining,move.travel/(move.impact-4))*60
     }
     if(p.action==='special'&&p.kind==='slam'&&air&&p.frame>=move.impact-8)p.vy=Math.min(p.vy,-13)
   }else p.vx=p.action==='block'||p.action==='grab'?0:axis*(p.boost?6:speed)
   p.x=clamp(p.x+p.vx/60,-LIMIT,LIMIT)
+  // Tension ends at the catch. Do not coast through Jay during hit recovery.
+  if(p.action==='hit'&&p.pull&&!--p.pull)p.vx=0
   // A heavy special can bounce a rival back off the end of the sidewalk.
   // Do this only once, with no bonus damage or extension of hit stun.
   if(p.rebound&&Math.abs(p.x)===LIMIT&&p.x*p.vx>0){
@@ -361,11 +381,15 @@ function advance(s,p,opponentX,opponentCombo){
 }
 
 function separate(a,b){
-  if(Math.abs(a.y-b.y)>1.05||Math.abs(a.x-b.x)>=GAP)return
+  // Narrow the pushboxes on the jump arc. A cross-up can pass overhead
+  // and open back out on landing without a one-frame horizontal teleport.
+  const dy=Math.abs(a.y-b.y)
+  const gap=stanceGap(a,b)*clamp((1.05-dy)/.8,0,1)
+  if(Math.abs(a.x-b.x)>=gap)return
   const [left,right]=a.x<b.x?[a,b]:[b,a]
-  const mid=clamp((a.x+b.x)/2,-LIMIT+GAP/2,LIMIT-GAP/2)
-  left.x=mid-GAP/2
-  right.x=mid+GAP/2
+  const mid=clamp((a.x+b.x)/2,-LIMIT+gap/2,LIMIT-gap/2)
+  left.x=mid-gap/2
+  right.x=mid+gap/2
 }
 
 function release(p){
@@ -394,7 +418,7 @@ function breakGrip(s,p,q){
 function catchOpponent(s,p,q){
   if(p.action!=='grab'||p.frame!==GRIP.catch||q.y||q.immune||q.action==='hit')return
   const distance=(q.x-p.x)*p.dir
-  if(distance<=0||distance>GRIP.reach)return
+  if(distance<=0||distance>grabReach(p,q))return
   if(q.action==='special'&&q.kind==='counter'&&q.frame<q.impact){
     return resolve(s,{p,q,action:'grab'})
   }
@@ -435,6 +459,7 @@ function tickThrow(s,p,q){
       pose(target,'idle')
       target.dir*=-1
     }
+    separate(p,q)
   }
 }
 
@@ -447,7 +472,7 @@ function contact(p,q){
   const move=second?moves.fang:technique(p)
   if(p.frame!==move.impact)return
   const distance=special&&p.kind==='slam'&&p.id!=='joe-rogan'?Math.abs(q.x-p.x):(q.x-p.x)*p.dir
-  if(distance<-.05||distance>move.reach||Math.abs(p.y-q.y)>(move.height??1.12))return
+  if(distance<-.05||distance>reachOf(p,q,move)||Math.abs(p.y-q.y)>(move.height??1.12))return
   return {p,q,move,action:p.action,second,pull:move===moves.jay&&distance>=2.85}
 }
 
@@ -544,6 +569,8 @@ function finish(s){
     pose(p,p===winner?'win':p.hp===0?'ko':'idle',p.hp===0?68:45)
     p.vx=p.vy=0
   }
+  // A decisive slam skips the throw's normal release frame.
+  separate(a,b)
   const loser=s.players[1-s.winner]||a
   emit(s,a.hp&&b.hp?'timeout':'ko',winner||b,loser.x,loser.y+1.55)
 }
@@ -578,6 +605,7 @@ export function stepDuel(s,inputs=[]){
       p.progress=Math.min(1,s.age/p.duration)
       p.y=Math.max(0,p.y-.11)
     }
+    separate(a,b)
     if(s.phase==='between'&&s.age>=BETWEEN){
       s.round++
       s.age=s.think=s.plan=0
@@ -585,7 +613,7 @@ export function stepDuel(s,inputs=[]){
       s.winner=-1
       s.seconds=90
       s.clock=ROUND
-      s.players=s.players.map(p=>player(p,p.seat,p.wins))
+      s.players=s.players.map(p=>player(p,p.seat,s.players[1-p.seat],p.wins))
     }
     return
   }
@@ -603,9 +631,9 @@ export function stepDuel(s,inputs=[]){
     return
   }
   // Read the pre-step positions for both fighters, especially on a cross-up.
-  const ax=a.x,combo=a.combo
-  advance(s,a,b.x,b.combo)
-  advance(s,b,ax,combo)
+  const ax=a.x,combo=a.combo,gap=stanceGap(a,b)
+  advance(s,a,b.x,b.combo,gap)
+  advance(s,b,ax,combo,gap)
   separate(a,b)
   const first=contact(a,b),second=contact(b,a)
   if(first)resolve(s,first)

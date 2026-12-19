@@ -14,6 +14,9 @@ import { DIFFICULTIES, FORMATS, HZ, balanceBots, makeRoom, nextRound, reset, set
 const ROOT = dirname(fileURLToPath(import.meta.url));
 // The public sample edition can run with the procedural winter stages.
 const winterArt = ['summit','aurora'].every(id=>existsSync(join(ROOT,'public','stages',id+'.webp')));
+const stageFlags = [['backlot-art','street/backlot.webp'],['stands-art','ring/stands.webp']]
+  .filter(([,file])=>existsSync(join(ROOT,'public/arcade',file)))
+  .map(([name])=>'<meta name="'+name+'" content="available">').join('');
 const STAGES = new Set(['store', 'cellar', 'stand', 'mothership', 'creek']);
 const TYPES = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -65,7 +68,7 @@ async function serve(req, res, assetPrefix) {
     let data = await readFile(canonical);
     if (path.endsWith('.html')) {
       let html = data.toString('utf8');
-      if (winterArt && path === 'arcade/index.html') html = html.replace('<head>', '<head><meta name="winter-art" content="available">');
+      if (path === 'arcade/index.html') html = html.replace('<head>', '<head>'+stageFlags+(winterArt?'<meta name="winter-art" content="available">':''));
       if (html.includes('<!-- shared dialogs -->')) {
         const dialogs = await readFile(join(base, 'account-dialogs.html'), 'utf8');
         html = html.replace('<!-- shared dialogs -->', () => dialogs);

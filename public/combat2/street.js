@@ -186,15 +186,78 @@ function frontRow(camera){
   }
 }
 
+// A light crosswind carries rain through the street lamps. Footfalls and
+// landings kick short arcs out of the puddles at each player's feet.
+function drizzle(layer){
+  const rain=340, perFoot=36
+  const capacity=rain+perFoot*2
+  const mesh=new T.BufferGeometry()
+  const pos=new T.BufferAttribute(new Float32Array(capacity*6),3)
+  const colors=new T.BufferAttribute(new Float32Array(capacity*6),3)
+  pos.setUsage(T.DynamicDrawUsage)
+  mesh.setAttribute('position',pos);mesh.setAttribute('color',colors)
+  const lines=new T.LineSegments(mesh,new T.LineBasicMaterial({
+    vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.43}))
+  lines.frustumCulled=false
+  lines.renderOrder=2
+  layer.add(lines)
+  const drops=Array.from({length:capacity},(_,i)=>{
+    const near=i>=rain
+    const z=near?.08:-3.8+i*13.749%5.1
+    const blue=(i*3.892%1)<.5
+    const k=near?1:z>0?.23:.43
+    colors.setXYZ(i*2,k*(blue?.38:1),k*.64,k*(blue?1:.39))
+    colors.setXYZ(i*2+1,.016,.025,.064)
+    return {x:i*7.169%15-7.5,y:i*3.127%6,z,speed:3+i*7.561%6}
+  })
+  const feet=[{},{ }]
+  return (players,t,on)=>{
+    lines.visible=!!on
+    if(!on)return
+    for(let i=0;i<rain;i++){
+      const d=drops[i],y=(d.y+6-(t*d.speed)%6)%6
+      const x=d.x+y*.21
+      pos.setXYZ(i*2,x,y,d.z)
+      pos.setXYZ(i*2+1,x+.027,y+.13,d.z)
+    }
+    let count=rain
+    players.forEach((p,id)=>{
+      const foot=feet[id],land=foot.y>0&&p.y<=0
+      const skid=Math.abs((foot.x??p.x)-p.x)
+      foot.y=p.y;foot.x=p.x
+      if(land||(p.y===0&&skid>.012&&skid<.65&&t-(foot.time??-1)>.16)){
+        foot.time=t;foot.origin=p.x;foot.scale=land?1:.5
+      }
+      const dt=t-foot.time
+      if(!(dt>=0&&dt<.34))return
+      for(let i=0;i<perFoot;i++){
+        const d=drops[rain+id*perFoot+i]
+        const x=foot.origin+(i%2?1:-1)*(p.id==='joe-rogan'?.17:.43)
+        const dx=d.x*.39*foot.scale,v=d.speed*.37*foot.scale
+        const h=dt*(v-10*dt)
+        if(h<=0)continue
+        const tail=Math.max(dt-.029,0)
+        pos.setXYZ(count*2,x+dx*dt,h,d.z)
+        pos.setXYZ(count*2+1,x+dx*tail,tail*(v-10*tail),d.z)
+        count++
+      }
+    })
+    mesh.setDrawRange(0,count*2)
+    pos.needsUpdate=true
+  }
+}
+
 export function createStreet(scene,camera){
   const layer=new T.Group()
   scene.add(layer,camera)
   const audience=frontRow(camera)
   queue(layer)
   const spill=boards(layer)
+  const rain=drizzle(layer)
   let round=0,serial=0,reaction=-5
   return (state,time,motion,cut,frame,cx,span)=>{
     layer.visible=!cut
+    rain(state.players,time,motion&&!cut)
     const reset=state.round!==round||state.serial<serial||state.phase==='intro'
     if(reset)reaction=-5
     const hit=motion&&state.events.findLast(e=>e.id>serial&&(

@@ -1,3 +1,4 @@
+import {loadStands} from './ring/venue.js'
 import {loadLandscape} from './minis/scenery.js'
 import {art,loadRoster} from '../art.js'
 import {catalog} from './catalog.js'
@@ -144,7 +145,7 @@ const covers=new Map(),indexOf=new Map([...catalog.keys()].map((id,i)=>[id,i]))
 function ready(item,index=indexOf.get(item.id),seats){
   const stage=item.id==='hecklers'?'cellar':item.id==='tour'?'store':item.id==='empire'?'stand':backdrops[item.id]
   const cast=previewCast(item,roster,index,seats)
-  return Promise.all([loadLandscape(item.id),preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
+  return Promise.all([item.id==='wrestling'&&loadStands(),loadLandscape(item.id),preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
 }
 function poses(id,cast){
   if(!['kart','wrestling','claw'].includes(id))return preloadPoses(cast)

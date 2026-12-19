@@ -132,8 +132,8 @@ try{
   const code=await p.textContent('#roomCode')
   const others=await Promise.all([402,900,980].map(n=>open(n,'arcade/?room='+code)))
   await p.waitForFunction(()=>document.querySelectorAll('.slot select').length===0)
-  await p.click('#action')
-  for(const client of [p,...others])await client.waitForSelector('#overlay')
+  // Arm all four observers before the host starts the timed intro.
+  await Promise.all([...[p,...others].map(client=>client.waitForSelector('#overlay')),p.click('#action')])
   await p.waitForSelector('#overlay',{state:'hidden'})
   await p.keyboard.down('ArrowRight')
   await p.keyboard.press('Space')

@@ -23,18 +23,22 @@ function club(scene,map){
       uniform float sweep,traffic,roar,curb;
       void main(){
         vec2 p=screen;
-        p.x=(p.x-.5)*min(size.x/size.y/2.4*1.13,.925)/zoom+.5+pan;
+        p.x=(p.x-.5)*min(size.x/size.y/2.4*1.23,.97)/zoom+.5+pan;
         // Match the curb to the 3D street. Ease into the sky at the top
         // of the shot so the marquee clears the players' health bars.
-        p.y=(p.y-curb)*.83/(1.-curb)+.225-.055*smoothstep(.88,1.,screen.y);
+        float wall=(p.y-curb)/(1.-curb);
+        p.y=.20+wall*1.08-.24*max(0.,wall-.44);
+        float extra=max(0.,p.y-1.);
+        p.y=min(p.y,1.);
         vec2 d=p-.5;
         vec3 rgb=texture2D(art,p).rgb;
         // A little optical softness behind the playing plane keeps the broken
         // white lettering and crowd detail from competing with silhouettes.
-        vec2 texel=vec2(.00094,.00165);
+        vec2 texel=vec2(.00045,.001);
         vec3 wrap=(texture2D(art,p+texel).rgb+texture2D(art,p-texel).rgb+
           texture2D(art,p+texel*vec2(-1.,1.)).rgb+texture2D(art,p+texel*vec2(1.,-1.)).rgb)*.25;
-        rgb=mix(rgb,wrap,.51+.22*night);
+        rgb=mix(rgb,wrap,.21+.49*night);
+        rgb=mix(rgb,vec3(.012,.018,.095),smoothstep(.982,1.009,p.y+extra));
         float pulse=sin(clock*4.)*.04+.93;
         float edge=dot(d,d);
         float bulb=step(.46,rgb.r);
@@ -42,15 +46,15 @@ function club(scene,map){
         float glow=sin(6.28*fract(clock*.16+p.x))*0.5+.5;
         rgb+=vec3(.012,.046,.096)*pow(glow,3.)*(1.-smoothstep(0.,.54,abs(p.y-.38)));
         // Light sources stay locked to the facade and spectators through pans.
-        vec2 lens=(p-vec2(.408,.414))*vec2(2.4,1.);
-        vec2 phone=(p-vec2(.593,.405))*vec2(2.4,1.);
+        vec2 lens=(p-vec2(.417,.485))*vec2(2.4,1.);
+        vec2 phone=(p-vec2(.719,.53))*vec2(2.4,1.);
         float pop=exp(-55.*length(lens))*pow(max(0.,cos(clock*1.24-2.)),160.);
         pop+=exp(-65.*length(phone))*pow(max(0.,cos(clock*1.71-4.)),160.);
         pop+=roar*(exp(-46.*length(lens))*pow(max(0.,sin(clock*21.)),6.)
           +exp(-40.*length(phone))*pow(max(0.,cos(clock*29.)),6.));
         rgb+=vec3(.56,.78,1.)*pop;
-        vec2 neon=(p-vec2(.74,.487))*vec2(2.4,1.);
-        vec2 sign=(p-vec2(.337,.837))*vec2(2.4,1.);
+        vec2 neon=(p-vec2(.923,.59))*vec2(2.4,1.);
+        vec2 sign=(p-vec2(.50,.86))*vec2(2.4,1.);
         rgb+=vec3(1.,.015,.14)*.27*exp(-14.*length(neon))*(.96+.04*sin(15.*clock));
         rgb+=vec3(1.,.49,.11)*.19*exp(-9.*length(sign));
         float beam=exp(-5.*abs(screen.x-traffic)-22.*abs(p.y-.27));
@@ -63,8 +67,8 @@ function club(scene,map){
         float ray=(screen.x-.19+.37*(screen.y-.74));
         float key=exp(-48.*ray*ray);
         float fill=exp(-56.*pow(abs(screen.x-.85-.35*(screen.y-.75)),2.));
-        rgb*=vec3(.64,.62,.77)*(.93-.29*mist);
-        rgb+=vec3(.037,.105,.242)*(key*.48+mist*.27);
+        rgb*=vec3(.64,.62,.77)*(.93-.48*mist);
+        rgb+=vec3(.037,.105,.242)*(key*.48+mist*.12);
         rgb+=vec3(.24,.033,.083)*fill*(.44+.58*mist);
         rgb+=vec3(.32,.14,.054)*wrap*wrap;
         rgb*=1.-night*.77;
@@ -131,19 +135,19 @@ function street(scene,uniforms){
     }
     void main(){
       vec2 q=gl_FragCoord.xy/size;
-      float x=(q.x-.5)*min(size.x/size.y/2.4*1.13,.925)/zoom+.5+pan;
+      float x=(q.x-.5)*min(size.x/size.y/2.4*1.23,.97)/zoom+.5+pan;
       float grit=hash(floor(world.xz*65.));
       float streak=hash(floor(world.xz*vec2(7.,84.)));
-      float y=.23*(1.-exp(-.21*max(0.,world.z+3.4)));
-      vec3 road=texture2D(art,vec2(x+world.x*.006, .24-y)).rgb;
+      float y=.19*(1.-exp(-.21*max(0.,world.z+3.4)));
+      vec3 road=texture2D(art,vec2(x+world.x*.006, .195-y)).rgb;
       vec3 facade=texture2D(art,vec2(x+.014*(streak-.5),.28+y*1.7)).rgb;
-      vec3 color=road*.67+facade*(.06+.21*grit)*streak+vec3(.008,.009,.017)*grit;
+      vec3 color=road*.67+facade*(.05+.16*grit)*streak+vec3(.008,.009,.017)*grit;
       color+=vec3(.94,.27,.031)*flash*exp(-13.*abs(strike.x-q.x))*(.08+.6*streak);
       color+=vec3(.24,.48,.92)*sweep*exp(-7.*abs(q.x-traffic+.048*(streak-.5)))*(.08+grit*.59);
       color+=vec3(.78,.023,.043)*sweep*exp(-11.*abs(q.x-traffic+.38+.09*(streak-.5)))*grit*.47;
-      vec2 uv=vec2(q.x+.008*(grit-.5)+.021*(streak-.5),1.-q.y+(grit-.5)*.009);
+      vec2 uv=vec2(q.x+.003*(grit-.5)+.009*(streak-.5),1.-q.y+(grit-.5)*.009);
       vec4 mirrored=texture2D(reflection,uv);
-      float brushed=mix(.12,.61,grit)*(.65+.5*streak)*mirrorGain;
+      float brushed=mix(.23,.77,grit)*(.65+.5*streak)*mirrorGain;
       color*=vec3(.66,.67,.79);
       color+=vec3(.06,.17,.43)*exp(-99.*pow(abs(q.x-.18+.1*(streak-.5)),2.))*grit;
       color+=vec3(.54,.035,.079)*exp(-94.*pow(abs(q.x-.79+.1*(streak-.5)),2.))*grit;
@@ -165,7 +169,7 @@ function street(scene,uniforms){
 export async function setupArena(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(20,16/9,.1,60)
-  const texture=await new T.TextureLoader().loadAsync('/combat2/store.webp')
+  const texture=await new T.TextureLoader().loadAsync(new URL('./store.webp',import.meta.url).href)
   let rigs=[],pair='',generation=0
   texture.colorSpace=T.SRGBColorSpace
   const uniforms=club(scene,texture)
@@ -236,10 +240,13 @@ export async function setupArena(canvas){
       framing=Math.max(2.21+rise,(distance+1.64)/camera.aspect)
       targetY=.84+rise*.57
     }
-    if(motion&&state.phase==='intro'&&state.age<146){
+    if(motion&&state.phase==='intro'&&state.round===1&&state.age<146){
       const u=state.age
       focus=u<64?a.x:b.x
-      framing=3.47+Math.min(1,(u%64)/64)*.26
+      const slide=Math.min(1,(u%64)/54)
+      framing=2.77+.57*slide
+      targetY=1.78-.21*slide
+      if(u<120)focus+=(u<64?1:-1)*framing*camera.aspect*.22
       if(tiny(u<64?a:b)){framing=1.65;targetY=.63}
       if(u>=120){const t=(u-120)/26;focus=b.x*(1-t)+(a.x+b.x)/2*t;framing+=(4.34-framing)*t;targetY+=(1.52-targetY)*t}
     }else if(motion&&['over','between'].includes(state.phase)&&state.winner>=0&&state.age>30){
@@ -265,7 +272,8 @@ export async function setupArena(canvas){
     // Isolate the performer in the cut-in. A nearby rival would otherwise
     // cover their face. Cut straight back to the full stage on the release.
     rigs.forEach((rig,i)=>{
-      const onCamera=!star||star.seat===i
+      const solo=motion&&state.phase==='intro'&&state.round===1&&state.age<120
+      const onCamera=(!star||star.seat===i)&&(!solo||i===(state.age<64?0:1))
       rig.root.visible=onCamera&&rig.root.visible
       shadows[i].visible=onCamera
     })
@@ -297,8 +305,8 @@ export async function setupArena(canvas){
       point.set(hit.x,hit.y,0).project(camera)
       uniforms.strike.value.set(.5+.5*point.x,.5+.5*point.y)
     }
-    uniforms.pan.value=clamp(.062+cx*.019-track*.037,-.099,.099)
-    uniforms.zoom.value=Math.max(1.16,1.22-(frame-4.4)*.04)
+    uniforms.pan.value=clamp(cx*.014-track*.029,-.079,.079)
+    uniforms.zoom.value=Math.max(1.16,1.18-(frame-4.4)*.04)
     const traffic=(time%8)*.68-.48
     const sweep=motion?clamp(2.5-2.2*Math.abs(traffic-.69),0,1):0
     uniforms.traffic.value=traffic

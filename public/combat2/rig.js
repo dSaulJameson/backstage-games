@@ -25,16 +25,16 @@ function stageMaterial(options){
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float facing = clamp(dot(normal,normalize(vViewPosition)),0.,1.);
       float sun = dot(normal,vec3(.40,.77,.49));
-      float aa = clamp(fwidth(sun)*.74,.036,.14);
-      float shade = .23 + .28*smoothstep(-.18-aa,-.18+aa,sun)
-        + .39*smoothstep(.27-aa,.27+aa,sun) + .24*smoothstep(.68-aa,.68+aa,sun);
+      float aa = clamp(fwidth(sun)*.55,.022,.108);
+      float shade = .145 + .265*smoothstep(-.18-aa,-.18+aa,sun)
+        + .41*smoothstep(.32-aa,.32+aa,sun) + .30*smoothstep(.72-aa,.72+aa,sun);
       vec3 pigment = diffuseColor.rgb * mix(vec3(.83,.64,.81),vec3(1.12,.97,.84),smoothstep(-.3,.45,sun));
-      vec3 paint = pigment*shade + vec3(.055,.04,.027)*smoothstep(.80-aa,.88+aa,sun);
-      outgoingLight = mix(paint,outgoingLight,.32);
+      vec3 paint = pigment*shade + vec3(.098,.063,.038)*smoothstep(.80-aa,.88+aa,sun);
+      outgoingLight = mix(paint,outgoingLight,.25);
       vec3 rim = mix(vec3(.035,.46,1.),vec3(1.,.48,.065),smoothstep(-.2,.35,normal.x));
       float edge = (1.-smoothstep(.32,.51,facing))*smoothstep(.05,.30,facing);
       float fabric=1.-smoothstep(.025,.24,dot(diffuseColor.rgb,vec3(.33)));
-      outgoingLight += rim*edge*(.56+.28*normal.y);
+      outgoingLight += rim*edge*(.68+.31*normal.y);
       // A narrow reflected strip from the opposite side and an inked
       // half-tone under the planes. Broad highlights preserve the drawing.
       float sheen=pow(max(0.,dot(normal,normalize(vec3(-.48,.72,.48)))),16.);
@@ -98,6 +98,23 @@ function relief(part,side=1,gain=1,from=0,to=1,taper=0){
   }
 }
 // The hinge mesh continues the upper relief into the lower one across a joint.
+// Bias the cloth folds toward the outside of a bent joint, lifting the
+// front and gathering the inside. Each crease has a shadow and lit lip.
+function drape(base,side,folds){
+  const fabric=(y,a)=>{
+    let lift=0,shade=1
+    for(const [center,width,tilt,depth] of folds){
+      const u=(y-center)/width
+      if(Math.abs(u)>=1)continue
+      const taper=1-u*u
+      const bias=sin(a+.3)*side
+      lift+=tilt*taper*(bias+.22*cos(2*a))
+      shade*=1+depth*taper*(u<0?-.95:.52)*(.73+.27*cos(a)*side)
+    }
+    return [lift,shade]
+  }
+  return Object.assign(base,{fabric})
+}
 function hinge(above,below,side,gain){
   const a=relief(above,side,gain),b=relief(below,side,gain)
   return (d,angle)=>{
@@ -140,7 +157,8 @@ function sculpt(parent,material,build) {
     rings(n,sections.length,c,(j,a)=>{
       const [y,x,z=x,col=c,dx=0,dz=0]=sections[j]
       const f=form?form(y,a):1
-      return [dx+x*f*sin(a),y,dz+z*f*cos(a),col]
+      const [lift,crease]=form?.fabric?.(y,a)||[0,1]
+      return [dx+x*f*sin(a),y+lift,dz+z*f*cos(a),col,crease]
     })
   }
   function oval(c,x,y,z,w,h=w,d=w,n=12,m=7) {
@@ -197,12 +215,12 @@ function tailoring(id){
   const size=jay?1.065:luis?1.035:fitted?.85:.93+(build-1)*.5
   const long=['leather','track','hood','jacket'].includes(top)
   const tank=['tank','singlet'].includes(top)||luis
-  const shirt=design.shirt,accent=design.accent
+  const shirt=detail==='varsity'?'#087349':design.shirt,accent=design.accent
   const sleeve=detail==='varsity'?white:top==='vest'?ink:shirt
   const hips=build*.92+(fitted?.22:.08)
   const seed=[...id].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,0)
   return {...design,id,jay,luis,fitted,size,long,tank,sleeve,hips,seed,shirt,accent,
-    skin:jay?0xed9b70:luis?0xde8756:design.skin==='#ffc59c'?0xf3a276:design.skin,
+    skin:jay?0xd38360:luis?0xc87848:design.skin==='#ffc59c'?0xe79369:design.skin,
     pants:jay?denim:design.pants,
     height:jay||luis?1:height,width:jay?1:luis?1.085:1.01+(build-1)*.61}
 }
@@ -359,13 +377,14 @@ function jersey(parent,kit) {
       c.save();c.scale(s,1)
       paint('#fdb91e','M114 -256H150L256 -8V170Z M244 180L135 256H99Z')
       paint('#faf2c4','M160 -256H174L256 -74V-52Z')
-      paint('#ffb51a','M0 -139L105 -256H130L0 -111Z')
+      paint('#ffb51a','M0 -149L97 -256H117L0 -129Z M139 -256L170 -265L258 -35L246 -20Z')
+      paint('#fff2be','M0 -135L107 -256H114L0 -127Z')
       paint('#0a0814','M0 -146L99 -256H81L0 -167Z')
       c.restore()
     }
     c.save()
-    c.translate(-3,0)
-    c.scale(1.12,1.14)
+    c.translate(-4,17)
+    c.scale(1.05,1.05)
     // Coiled gold snake from the black jersey, readable at match distance.
     const coil='M69 -39C9 -124 -131 -87 -104 -24C-80 30 70 -12 78 47C86 93 3 91 -38 93Q-95 96 -120 145Q-72 115 -4 124C144 144 174 26 70 -4C11 -21 -72 -14 -56 -45Q-37 -72 21 -39Z'
     paint('#c8750a',coil)
@@ -577,11 +596,18 @@ function buildTorso(parent,mat,kit){
   const {jay,luis,skin,top,shirt,accent,detail,width}=kit
   const print=jersey(parent,kit)
   sculpt(parent,mat,(shape,oval,cord)=>{
-    const w=jay?.174:.155*width
+    const w=jay?.18:.164*width
     shape(skin,[[.789,.15],[.918,w,w*.86],[.981,w*.82,w*.74,skin,.036,.028],
       [1.034,w*.76,w*.6,skin,.051,.065],[1.087,w*.37,w*.36,skin,.05,.069],
       [1.117,.002,.002,skin,.039,.061]],16,relief('neck',1,1,.8,1.1))
     shape(jay?ink:luis?gold:shirt,[[.89,w*1.58,w*1.22],[.926,w*1.18,w*.95],[.935,w*.95,w*.86]])
+    if(luis){
+      for(const s of [-1,1]){
+        const binding=[[s*.218,.895,-.106],[s*.268,.892,.054],[s*.267,.857,.123],[s*.288,.78,.16],[s*.292,.682,.17],[s*.301,.593,.144]]
+        cord(ink,.027,binding,9)
+        cord(gold,.014,binding.map(([x,y,z])=>[x,y+.01,z+.017]),8)
+      }
+    }
     if(detail!=='varsity'&&top!=='hood'&&detail!=='hood'){
       // Ribbed neckband seated on the collar cone, dipping at the throat, with
       // a stitched inner edge where the cloth meets the neck.
@@ -604,10 +630,15 @@ function buildTorso(parent,mat,kit){
     }
     if(detail==='varsity'){
       const emerald=0x075239
+      for(const sign of [-1,1]){
+        const lapel=[[.109*sign,.88,.156],[.124*sign,.791,.24],[.118*sign,.69,.294],[.068*sign,.586,.3],[.012*sign,.436,.254]]
+        cord(emerald,.021,lapel,9)
+        cord(white,.007,lapel.map(([x,y,z])=>[x,y,z+.019]),6)
+      }
       shape(emerald,[[.862,.219,.168],[.923,.191,.149],[.946,.172,.142,white],[.963,.159,.132,emerald]])
       // Long hair falls behind the collar and comes forward over the jacket.
       for(const s of [-1,1]){
-        const shade=s<0?0x311919:0x221419
+        const shade=s<0?0x331917:0x281419
         shape(shade,[[.56,.003,.002,shade,.17*s,-.017],
           [.674,.061,.074,shade,.187*s,-.022],[.87,.091,.083,shade,.158*s,.01],
           [1.057,.094,.079,shade,.126*s+.045,.05],[1.208,.072,.063,shade,.11*s+.073,.065],
@@ -618,24 +649,6 @@ function buildTorso(parent,mat,kit){
             [.068+s*(.127+a),1.18,.076],[.05+s*(.18+a),1.051,.058],
             [s*(.209+a),.928,.038],[s*(.215+a),.82-.015*j,.056]])
         }
-      }
-      // The layers sweep around the collar, over the raised chest and
-      // taper into separate ends instead of vanishing inside the jacket.
-      for(const s of [-1,1])for(let i=0;i<3;i++){
-        const layers=[],glint=[]
-        for(let j=0;j<=18;j++){
-          const u=j/18
-          const y=1.172-u*((s<0?.80:.63)-.083*i)
-          const front=ease(u,0,.52)
-          const sweep=ease(u,0,.31)
-          const x=.059*(1-front)+s*(.113+sweep*(.042+i*.031+.034*sin(u*9+i*.69)))
-          const z=.095+front*(.229-.017*i)-.042*ease(u,.69,1)
-          const r=(.06-.009*i)*(.06+.94*sweep)*(1-.94*ease(u,.55,1))
-          layers.unshift([y,r,r*.58,0x361b16,x,z])
-          if(j>1&&j<17)glint.push([x+s*r*.26,y,z+r*.55])
-        }
-        shape(0x361b16,layers,10)
-        cord(i===0?0x86422a:0x66311f,.0045,glint)
       }
     }
     if(top==='hood'||detail==='hood'){
@@ -663,6 +676,42 @@ function buildTorso(parent,mat,kit){
       }
     }
   })
+  if(detail==='varsity'){
+    // Keep the roots under the painted hair, let the free ends catch up
+    // with the body when she turns, takes a hit or rolls into a punch.
+    const locks=sculpt(parent,mat,(shape,oval,cord)=>{
+      // The layers sweep around the collar, over the raised chest and
+      // taper into separate ends instead of vanishing inside the jacket.
+      for(const s of [-1,1])for(let i=0;i<5;i++){
+        const layers=[],glint=[]
+        for(let j=0;j<=18;j++){
+          const u=j/18
+          const y=1.213-u*((s<0?.91:.83)-.065*i+.071*sin(i*3.7))
+          const front=ease(u,0,.52)
+          const sweep=ease(u,0,.31)
+          const x=.059*(1-front)+s*(.12+sweep*(.032+i*.025+.038*sin(u*10+i*.49)))
+          const z=.109+front*(.238-.02*i)-.049*ease(u,.69,1)
+          const r=(.066-.007*i)*(.06+.94*sweep)*(1-.94*ease(u,.55,1))
+          layers.unshift([y,r,r*.61,i%2?0x321b19:0x46221a,x,z])
+          if(j>1&&j<17)glint.push([x+s*r*.26,y,z+r*.55])
+        }
+        shape(0x361b16,layers,10)
+        cord(i%2===0?0xab5735:0x7d3922,.0045,glint)
+      }
+    })
+    const position=locks.geometry.attributes.position,rest=position.array.slice()
+    position.setUsage(THREE.DynamicDrawUsage)
+    const drag=new Float32Array(position.count)
+    for(let i=0;i<drag.length;i++)drag[i]=ease(1.05-position.getY(i),0,.79)
+    print.sway=(time,side,tilt)=>{
+      for(let i=0;i<drag.length;i++){
+        const x=rest[i*3],u=drag[i],wave=sin(time*5.8+x*10+u*1.3)
+        position.setXYZ(i,x+u*(side+.021*wave),rest[i*3+1]+u*(.016*wave+.08*Math.abs(side)),
+          rest[i*3+2]+u*(.012*wave+tilt))
+      }
+      position.needsUpdate=true
+    }
+  }
   return print
 }
 
@@ -670,7 +719,7 @@ function buildHips(parent,mat,kit){
   const {jay,luis,pants,hips}=kit
   return sculpt(parent,mat,(shape,oval,cord)=>{
     if(jay){
-      shape(denim,[[-.20,.22,.113],[-.156,.323,.17],[-.068,.357,.221],[.038,.338,.215],[.078,.301,.188]])
+      shape(denim,[[-.056,.346,.205],[.038,.338,.215],[.078,.301,.188]])
       shape(ink,[[-.095,.362,.274],[.007,.354,.264]])
       oval(steel,0,-.047,.269,.081,.052,.018)
       for(let i=0;i<37;i++){
@@ -681,11 +730,8 @@ function buildHips(parent,mat,kit){
         if(i%2===0)oval(white,x-.004,y+.008,z+.012,.007,.009,.008,5,3)
       }
     }else if(!luis){
-      shape(pants,[[-.168,.19*hips,.084*hips],[-.14,.26*hips,.13*hips],
-        [-.086,.303*hips,.193*hips],[.032,.312*hips,.218*hips],[.098,.27*hips,.18*hips]])
-      shape(ink,[[-.065,.299*hips,.199*hips],[.035,.305*hips,.192*hips]])
+      shape(pants,[[-.006,.311*hips,.196*hips],[.053,.312*hips,.218*hips],[.098,.27*hips,.18*hips]])
     }else{
-      shape(black,[[-.19,.221,.106],[-.151,.294,.145],[-.104,.309,.185],[.012,.312,.206],[.128,.301,.221]])
       shape(ink,[[.007,.315,.222],[.036,.317,.23,gold],[.051,.319,.238,ink],[.127,.318,.243],[.14,.313,.24,gold],[.159,.308,.234,ink],[.17,.279,.196,ink]])
     }
   })
@@ -693,27 +739,90 @@ function buildHips(parent,mat,kit){
 
 // Denim and sleeves drape over the muscle; bare skin shows all of it.
 const legRelief=kit=>kit.luis?.9:.5
-const armRelief=kit=>kit.jay?.45:kit.long?.44:.78
+const armRelief=kit=>kit.jay?.45:kit.long?.37:kit.tank?.59:.72
+// The leg openings and waistband are one moving garment. Two halves
+// share the same inseam from fly to seat. Their outer loops meet the
+// rigged thighs exactly, even when the legs scissor across one another.
+function trouserYoke(rig,mat,kit,pelvis,limbs){
+  const {jay,luis,hips,pants}=kit
+  const wide=jay?.33:luis?.297:.294*hips,depth=jay?.25:luis?.211:.211*hips
+  const n=16,rows=6,geo=new THREE.BufferGeometry(),indices=[],colors=[]
+  const position=new THREE.BufferAttribute(new Float32Array(n*rows*6),3)
+  position.setUsage(THREE.DynamicDrawUsage)
+  const cloth=new THREE.Color(luis?black:pants)
+  const shadeByRow=[.69,.82,.87,.93,.98,1]
+  const strips=limbs.map(({side},index)=>{
+    const base=index*n*rows
+    const form=relief('thigh',side,legRelief(kit))
+    return Array.from({length:n},(_,i)=>{
+      const a=i*tau/n,across=sin(a)*side,z=cos(a),inside=across<-.001
+      const seat=V(-wide*sin(a),jay?-.045:.037,depth*z)
+      if(inside)seat.set(0,-.204+.216*(1+across),depth*z)
+      else seat.y-=.025*across
+      const end=.25, r=(luis?.168:.181)*form(end,a)
+      const lower=V(r*sin(a),end,r*z)
+      for(let j=0;j<rows;j++){
+        const k=base+j*n+i,l=base+j*n+(i+1)%n
+        if(j<rows-1)indices.push(k,l,k+n,l,l+n,k+n)
+        const shade=shadeByRow[j]*(inside?.55+.4*j/(rows-1):1)
+        colors.push(cloth.r*shade,cloth.g*shade,cloth.b*shade)
+      }
+      return {seat,lower,inside,base:base+i}
+    })
+  })
+  geo.setAttribute('position',position)
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
+  geo.setIndex(indices)
+  const mesh=new THREE.Mesh(geo,mat)
+  mesh.frustumCulled=false
+  mesh.castShadow=true
+  rig.add(mesh)
+  const point=V(),from=V(),to=V(),radial=V()
+  return ()=>{
+    pelvis.updateMatrix()
+    for(let k=0;k<2;k++){
+      const {thigh}=limbs[k]
+      thigh.updateMatrix()
+      for(const {seat,lower,inside,base} of strips[k]){
+        from.copy(seat).applyMatrix4(pelvis.matrix)
+        to.copy(lower).applyMatrix4(thigh.matrix)
+        radial.copy(seat).setY(0).applyQuaternion(pelvis.quaternion)
+        for(let j=0;j<rows;j++){
+          const u=j/(rows-1)
+          point.lerpVectors(from,to,u)
+          if(!inside)point.addScaledVector(radial,.026*sin(PI*u))
+          position.setXYZ(base+j*n,point.x,point.y,point.z)
+        }
+      }
+    }
+    position.needsUpdate=true
+    geo.computeVertexNormals()
+  }
+}
 function buildLeg(parent,mat,kit,side){
   const {jay,luis,skin,pants,hips,accent,top}=kit
-  const seam=new THREE.Color(pants).multiplyScalar(.62)
-  const thread=new THREE.Color(pants).multiplyScalar(1.41)
+  const seam=new THREE.Color(pants).multiplyScalar(.45)
+  const thread=new THREE.Color(pants).multiplyScalar(1.22)
   // Outer seams ride the sculpted surface instead of a straight cylinder.
   const quad=relief('thigh',side,legRelief(kit)),calf=relief('shin',side,legRelief(kit))
+  if(!luis){
+    drape(quad,side,[[.415,.13,.054,.31],[.564,.096,-.051,.53],[.7,.09,.048,.49]])
+    drape(calf,side,[[.36,.105,-.048,.35],[.692,.093,.047,.5],[.831,.108,-.053,.58],[.933,.06,.026,.38]])
+  }else drape(quad,side,[[.418,.15,.062,.39],[.585,.09,-.033,.34]])
   const outer=(form,points)=>points.map(([x,y,z])=>[x,y,z*form(y,side>0?0:PI)])
   const thigh=sculpt(parent,mat,(shape,oval,cord)=>{
     if(!luis){
-      shape(pants,[[-.055,.107],[.01,.173],[.25,.18],[.49,.167],[.56,.153],[.59,.144],[.71,.156],[.755,.141],[.78,.139],[.811,.132]],16,quad)
-      cord(top==="track"?accent:seam,.009,outer(quad,[[0,.07,side*.174],[0,.64,side*.164],[.012,.773,side*.145]]))
+      shape(pants,[[.25,.181],[.363,.181],[.405,.168],[.426,.18],[.514,.168],[.55,.149],[.571,.162],[.64,.152],[.691,.141],[.71,.15],[.755,.142],[.78,.139],[.811,.132]],16,quad)
+      cord(top==="track"?accent:seam,.009,outer(quad,[[0,.25,side*.18],[0,.64,side*.164],[.012,.773,side*.145]]))
     }else{
       shape(skin,[[.472,.137],[.625,.139],[.761,.121],[.808,.115]],16,quad)
-      shape(black,[[0,.149],[.12,.167],[.47,.161],[.603,.172],[.642,.175,.175,gold],[.69,.175,.175,gold],[.69,.133,.133,ink]],16,quad)
-      for(let i=0;i<2;i++)cord(i?white:gold,i?.009:.022,outer(quad,[[i*.05,.008,side*.158],[i*.05,.34,side*.157],[i*.05,.665,side*.167]]))
+      shape(black,[[.25,.168],[.353,.168],[.40,.157],[.435,.169],[.512,.165],[.572,.166],[.603,.172],[.642,.175,.175,gold],[.69,.175,.175,gold],[.69,.133,.133,ink]],16,quad)
+      for(let i=0;i<2;i++)cord(i?white:gold,i?.008:.019,outer(quad,[[i*.044,.24,side*.166],[i*.044,.35,side*.163],[i*.044,.416,side*.157],[i*.044,.51,side*.165],[i*.044,.663,side*.174]]))
     }
   })
   const shin=sculpt(parent,mat,(shape,oval,cord)=>{
     if(!luis){
-      shape(pants,[[.186,.127],[.22,.14],[.242,.144],[.52,.122],[.69,.106],[.735,.12],[.8,.101],[.869,.128],[.945,.114],[1.02,.127,.128,seam]],16,calf)
+      shape(pants,[[.186,.127],[.22,.14],[.242,.144],[.33,.142],[.356,.133],[.391,.142],[.52,.124],[.672,.104],[.707,.119],[.78,.114],[.817,.101],[.844,.127],[.922,.108],[.945,.115],[.985,.117,.109,seam],[1.002,.117,.108],[1.012,.109,.105,seam]],16,calf)
       cord(top==="track"?accent:thread,.005,outer(calf,[[0,.206,side*.136],[0,.357,side*.13],[0,.88,side*.119]]))
     }else{
       shape(skin,[[.19,.096],[.23,.105],[.39,.114],[.56,.102],[.75,.066],[1,.064]],16,calf)
@@ -770,50 +879,70 @@ function buildLeg(parent,mat,kit,side){
 }
 
 function buildArm(parent,mat,kit,side){
-  const {jay,skin,shadow,tank,sleeve,long,size,accent,detail,top}=kit
+  const {jay,skin,tank,sleeve,long,size,accent,detail,top}=kit
   const nail=new THREE.Color(skin).lerp(new THREE.Color(0xffdfce),.23)
-  const brawn=relief('upper',side,armRelief(kit)),grip=relief('lower',side,armRelief(kit),0,1,1)
+  const brawn=relief('upper',side,armRelief(kit)*.82),grip=relief('lower',side,armRelief(kit),0,1,1)
+  if(long){
+    drape(brawn,side,[[.461,.171,.073,.28],[.598,.071,-.034,.57],[.704,.077,.046,.52]])
+    drape(grip,side,[[.29,.105,-.048,.36],[.405,.1,.05,.40],[.632,.14,-.06,.51],[.766,.083,.035,.35]])
+  }else if(!tank)drape(brawn,side,[[.234,.16,.064,.33],[.431,.094,-.034,.31]])
+  // Paint along the deltoid, biceps and wrist tendons in limb space.
+  // The same contour travels with a thrown punch and a bent guard.
+  if(!long){
+    const brush=(v,length)=>Math.max(0,1-Math.abs(v)/length)
+    brawn.fabric=(y,a)=>{
+      const x=side*sin(a),z=cos(a)
+      const edge=brush(y-.35+.19*x,.14)*Math.abs(z)
+      const split=brush(x-.19+.56*(y-.46),.29)*brush(y-.51,.33)
+      const cap=brush(y-.095+.11*x,.22)*brush(x+.19,.58)
+      return [0,1+.39*cap-.44*edge-.42*split+.24*brush(x+.53,.36)*brush(y-.48,.29)]
+    }
+    grip.fabric=(y,a)=>{
+      const t=side*sin(a)+.42*(y-.49)
+      const fade=brush(y-.51,.34)
+      return [0,1+(.19*brush(t-.35,.31)-.29*brush(t+.08,.18))*fade]
+    }
+  }
   // Turned hems: a stitch line, a rolled lip and a shadowed opening.
   const hem=new THREE.Color(sleeve).multiplyScalar(.66)
   const upper=sculpt(parent,mat,(shape,oval,cord)=>{
-    const biceps=[[.416,.149],[.497,.155],[.56,.151],[.64,.141],[.72,.124],[.76,.118],[.803,.110]]
+    const biceps=[[.416,.149],[.48,.151],[.54,.149],[.60,.141],[.68,.13],[.742,.12],[.803,.110]]
     if(!jay&&!tank){
       if(!long)shape(skin,biceps,16,brawn)
       shape(sleeve,[[-.30,.019],[-.25,.098],[-.16,.14],[.02,.169],[.25,.166],[.42,.155],[.474,.156],
         ...(long?[[.58,.147],[.62,.157],[.66,.142],[.69,.151],[.721,.133],[.762,.137],[.8,.121]]:[[.498,.157],[.511,.166,.166,hem],[.528,.167],[.54,.164],[.543,.137,.137,ink]])],16,brawn)
-      if(detail==='sport'||top==='track'||detail==='varsity'||detail==='stripe'){
+      if(detail==='sport'||top==='track'||detail==='stripe'){
         for(let i=0;i<2;i++)shape(i?accent:white,[[.311+i*.079,.164],[.351+i*.079,.164]],16,brawn)
       }
-    }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.092],[-.14,.144],[.03,.173],[.16,.17],[.29,.155],...biceps],16,brawn)
+    }else shape(skin,jay?biceps:[[-.29,.018],[-.253,.077],[-.185,.122],[-.071,.149],[.03,.16],[.11,.163],[.18,.161],[.26,.157],[.34,.151],...biceps],24,brawn)
     if(jay){
       shape(black,[[-.30,.014],[-.24,.093],[-.16,.141],[.02,.164],[.26,.169],[.41,.158],[.49,.163],[.508,.171,.171,0x3b3a4d],[.526,.172,.172,ink],[.54,.168,.168,ink],[.543,.137,.137,ink]],16,brawn)
       for(let j=0;j<3;j++)cord(j===0?white:0xae2439,.016,[[-.094,.215+.075*j,side*.136],[0,.258+.075*j,side*.172],[.085,.184+.075*j,side*.138]])
-      shape(ink,[[.625,.139],[.69,.128]],16,brawn)
+      shape(ink,[[.611,.144],[.651,.138]],24,brawn)
     }
   })
   const lower=sculpt(parent,mat,(shape,oval,cord)=>{
     if(long){
-      shape(sleeve,[[.17,.113],[.21,.13],[.236,.122],[.28,.134],[.331,.138],[.35,.132],[.502,.12],[.585,.128],[.624,.114],[.796,.095],[.873,.099],[.89,.088],[1.02,.084],[1.034,.084,.084,hem],[1.048,.09],[1.08,.089],[1.088,.062,.062,ink]],16,grip)
+      shape(sleeve,[[.17,.113],[.21,.134],[.266,.129],[.302,.143],[.379,.13],[.393,.124],[.428,.14],[.502,.128],[.585,.132],[.608,.117],[.648,.128],[.741,.106],[.767,.112],[.796,.095],[.873,.099],[.89,.088],[1.02,.084],[1.034,.084,.084,hem],[1.048,.09],[1.08,.089],[1.088,.062,.062,ink]],16,grip)
       if(detail==='varsity'){
-        const trim=0x075239
+        const trim=0x063b2c
         shape(trim,[[.79,.103],[.83,.106],[.859,.104,.104,white],[.888,.102,.102,trim],
           [.932,.098,.098,white],[.956,.097,.097,trim],[1.052,.09],[1.063,.078]],16,grip)
       }else if(top==='track')shape(accent,[[.915,.092],[.955,.089]],16,grip)
     }else shape(skin,[[.185,.109],[.215,.116],[.32,.123],[.43,.118],[.51,.108],[.704,.087],[.957,.073],[1,.07],[1.016,.064],[1.02,.051]],16,grip)
     if(jay||detail==='ink'){
       // Blackwork band and recessed diamond tattoo.
-      shape(0x48363b,[[.436,.105],[.477,.103],[.495,.104,.104,skin],[.514,.104,.104,skin],[.521,.102],[.557,.099]],16,grip)
-      cord(0x48363b,.01,[[0,.196,side*.117],[-.058,.315,side*.095],[0,.49,side*.108],[.058,.315,side*.095],[0,.196,side*.117]])
-      oval(0x48363b,0,.324,side*.109,.022,.061,.011,8,5)
+      shape(0x30202b,[[.436,.122],[.477,.118],[.485,.117,.117,skin],[.512,.112,.112,skin],[.521,.111],[.557,.108]],16,grip)
+      cord(0x312231,.009,[[0,.24,side*.134],[-.057,.345,side*.113],[0,.45,side*.124],[.057,.345,side*.113],[0,.24,side*.134]])
+      oval(0x312231,0,.345,side*.128,.018,.043,.008,8,5)
     }
-    if(jay)shape(ink,[[.65,.093],[.676,.096,.096,steel],[.712,.096,.096,steel],[.721,.097],[.928,.094],[.97,.093,.093,steel],[1,.094],[1.01,.079]],16,grip)
+    if(jay)shape(ink,[[.65,.096],[.676,.1,.1,steel],[.712,.1,.1,steel],[.721,.1],[.928,.094],[.97,.093,.093,steel],[1,.094],[1.01,.079]],16,grip)
   })
   // +X is the inside of either grip. The index and the thumb are on the
   // same side, toward the fighter in guard and underneath a straight punch.
-  const scale=jay?1:.82+size*.29
+  const scale=jay?1.07:.9+size*.27
   const fist=sculpt(parent,mat,(shape,oval,cord,rings,solid)=>{
-    const glove=jay?black:skin
-    const wrist=size/scale
+    const wrist=(jay?1:size)/scale
     // The fused fist from tools/blender/hand.py. Its wrist takes the forearm's
     // girth inside the cuff, so the join stays flush at every build.
     const paint=jay?[black,ink,skin,black,skin]:[skin,skin,skin,skin,skin]
@@ -826,11 +955,11 @@ function buildArm(parent,mat,kit,side){
     oval(nail,tx+.0185,ty+.001,side*(tz-.004),.0036,.0125,.015,12,7)
     if(jay)shape(ink,[[-.105,.075],[-.079,.085],[-.069,.085],[-.047,.072]])
   })
-  if(!jay) {
+  if(!jay){
     upper.scale.set(size,1,size)
     lower.scale.set(size,1,size)
-    fist.scale.setScalar(scale)
   }
+  fist.scale.setScalar(scale)
   return {upper,lower,fist}
 }
 
@@ -914,7 +1043,7 @@ export function createFighter(id) {
   if(pocket)root.scale.setScalar(.35)
   else root.scale.y=height
   const mat=stageMaterial({vertexColors:true,roughness:.68})
-  const {print,fit}=buildTorso(torso,mat,kit)
+  const {print,fit,sway}=buildTorso(torso,mat,kit)
   const pelvis=buildHips(rig,mat,kit)
   const {head,ready,express}=face(rig,kit)
   const knee=luis?[.111,.121,.115,.103,.101,.098,.095,.096,.101,.106,.096]:
@@ -926,6 +1055,7 @@ export function createFighter(id) {
     bendKnee:flex(rig,mat,luis?skin:kit.pants,knee,hinge('thigh','shin',side,legRelief(kit))),
     bendElbow:flex(rig,mat,long?sleeve:skin,elbow.map(r=>r*size),hinge('upper','lower',side,armRelief(kit)))
   }))
+  const settleTrousers=trouserYoke(rig,mat,kit,pelvis,limbs)
   // Character-specific neutral guards and footwork settle into the shared
   // contact pose as the strike connects, preserving the same attack reach.
   const style=jay||luis?0:seed%5+1
@@ -1010,7 +1140,8 @@ export function createFighter(id) {
     pelvis.position.copy(hip)
     pelvis.rotation.set(0,.5-.21*reach+act.hipTurn+(roundhouse?.92*sin(pivot):0),.06*chamber-.055*reach)
     fit(pelvis)
-    head.position.copy(local(.066+.03*guard,1.19-.035*guard+.036*salute,.07))
+    sway?.(time,-.103*reach+.13*hit-.096*run+.09*kick-.065*air,.04*hit+.035*reach+.018*air)
+    head.position.copy(local(.066+.03*guard,1.216-.035*guard+.036*salute,.07))
     head.position.x-=fall*.132
     head.position.z+=.023
     head.rotation.set(-.038+.07*guard,.05+sin(bob*.6)*.03-.082*wind+act.yaw,
@@ -1065,7 +1196,7 @@ export function createFighter(id) {
       if(luis){shoe.rotation.z+=lift*.49;shoe.rotation.y+=side*(.21-.46*lift)}
       if(roundhouse)shoe.rotation.y+=near?-1.68*chamber:sin(pivot+.7)
 
-      const shoulder=local(-side*(jay?.382:.293*width),.775+(!near?.047*reach:0),.022)
+      const shoulder=local(-side*(jay?.365:.283*width),.754+(!near?.047*reach:0),.022)
       const bounce=sin(bob+.9*side)*.027
       const wrist=near ?
         local(.06+guard*.16-reach*.21-wind*.13-chamber*.29-.11*run-step*.10,
@@ -1144,8 +1275,9 @@ export function createFighter(id) {
       limb.bendElbow(upper,lower)
       fist.position.copy(wrist)
       fist.quaternion.setFromUnitVectors(up,aim)
-      fist.rotateY(side*(jay?.37:near?1.17:.78)*(near?1:1-.93*reach))
+      fist.rotateY(side*(jay?.32:near?.83:1.01)*(near?1:1-.93*reach))
     }
+    settleTrousers()
   }
   inkContour(rig)
   update({dir:1,action:'idle',progress:0,y:0},0)

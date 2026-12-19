@@ -129,18 +129,20 @@ test('A heavy corner hit rebounds once without extra damage or stun on either si
 })
 
 test('Pocket Roundhouse is a low, point-blank launcher that can be stepped out of or jumped',()=>{
-  for(const [range,mask,damage] of [[1,0,60],[1.03,0,0],[.95,JUMP,0],[.95,RIGHT,0],[.95,BLOCK,4]]){
-    const s=fight('joe-rogan','luis',range)
-    stepDuel(s,[SPECIAL,mask])
-    advance(s,32+23,0,mask)
-    const [a,b]=s.players
-    assert.equal(250-b.hp,damage)
-    if(damage===60){
-      assert.ok(b.vy>9)
-      assert.ok(s.events.at(-1).y<.5)
-    }else if(!damage){
-      assert.equal(a.landed,false)
-      assert.ok(a.duration-a.frame>=30)
+  for(const [opponent,gap] of [['luis',1.22],['joe-rogan',.91]]){
+    for(const [extra,mask,damage] of [[.09,0,60],[.12,0,0],[.04,JUMP,0],[.04,RIGHT,0],[.04,BLOCK,4]]){
+      const s=fight('joe-rogan',opponent,gap+extra)
+      stepDuel(s,[SPECIAL,mask])
+      advance(s,32+23,0,mask)
+      const [a,b]=s.players
+      assert.equal(250-b.hp,damage)
+      if(damage===60){
+        assert.ok(b.vy>9)
+        assert.ok(s.events.at(-1).y<.5)
+      }else if(!damage){
+        assert.equal(a.landed,false)
+        assert.ok(a.duration-a.frame>=30)
+      }
     }
   }
 })
@@ -354,7 +356,8 @@ test('Duel chain tip draws the target in, close impacts launch, misses recover a
   assert.equal(s.events.at(-1).type,'pull')
   assert.equal(a.progress,20/52)
   advance(s,25)
-  assert.ok(b.x>a.x&&b.x-a.x<=1.09)
+  assert.ok(Math.abs(b.x-a.x-2.06)<1e-6)
+  assert.equal(b.vx,0)
   advance(s,44)
   stepDuel(s,[SPECIAL])
   assert.equal(a.action,'idle')
@@ -368,6 +371,52 @@ test('Duel chain tip draws the target in, close impacts launch, misses recover a
   advance(far,54)
   assert.equal(far.players[1].hp,250)
   assert.equal(far.players[0].action,'idle')
+})
+
+test('Wallet Whiplash stops before the guards overlap and keeps Jay planted through recovery',()=>{
+  for(const side of [0,1]){
+    const s=fight(side?'steve-rannazzisi':'jay',side?'jay':'steve-rannazzisi',3.6)
+    const jay=s.players[side],steve=s.players[1-side],origin=jay.x
+    let pulled=false
+    for(let n=0;n<150;n++){
+      stepDuel(s,n?[]:side?[0,SPECIAL]:[SPECIAL])
+      if(steve.pull)pulled=true
+      assert.equal(jay.x,origin)
+      assert.ok((steve.x-origin)*jay.dir>=2.0599)
+    }
+    assert.ok(pulled)
+    assert.ok(Math.abs(Math.abs(steve.x-origin)-2.06)<1e-6)
+    assert.equal(steve.action,'idle')
+    advance(s,8,side?0:PUNCH,side?PUNCH:0)
+    assert.equal(s.events.at(-1).type,'hit')
+  }
+})
+
+test('Grounded guards keep space through walking, blocking, corner pressure, landing and throw recovery',()=>{
+  for(const dir of [1,-1]){
+    const s=fight('luis','josie-marcellino',4)
+    const [a,b]=s.players
+    a.x*=dir;b.x*=dir
+    const toward=dir>0?RIGHT:LEFT
+    const check=()=>{
+      assert.ok((b.x-a.x)*dir>=1.9799)
+      assert.ok(Math.abs(a.x)<=5&&Math.abs(b.x)<=5)
+    }
+    for(let n=0;n<170;n++){
+      stepDuel(s,[toward,BLOCK])
+      check()
+    }
+    assert.equal(b.x,dir*5)
+    Object.assign(a,{x:b.x-dir*.05,y:1.1,vy:-4})
+    advance(s,30)
+    assert.equal(a.y,0)
+    check()
+    advance(s,GRIP.catch+1,THROW)
+    assert.equal(a.action,'throw')
+    advance(s,GRIP.end+9)
+    assert.equal(a.action,'idle')
+    assert.ok((a.x-b.x)*dir>=1.9799)
+  }
 })
 
 test('Duel fang connects twice with one charge and only on a confirmed opener',()=>{
@@ -503,7 +552,7 @@ test('Clashing grabs or a defender chord through tick 12 break cleanly, tick 13 
 })
 
 test('A grab whiffs against distance, jump or hitstun and loses to a jab or timed counter',()=>{
-  for(const [distance,defense] of [[1.31,0],[1,JUMP],[1,RIGHT]]){
+  for(const [distance,defense] of [[2.13,0],[1.98,JUMP],[1.98,RIGHT]]){
     const s=ready(distance)
     advance(s,GRIP.catch+1,THROW,defense)
     assert.equal(s.players[0].action,'grab')
@@ -567,6 +616,7 @@ test('A last-tick grab can finish a round and the next intro clears both poses',
   advance(s,GRIP.catch+1+GRIP.slam,THROW)
   assert.equal(s.phase,'between')
   assert.equal(s.players[1].slammed,true)
+  assert.ok(Math.abs(s.players[0].x-s.players[1].x)>=1.9799)
   assert.equal(s.players[1].hp,0)
   assert.equal(s.events.at(-2).damage,9)
   assert.equal(s.events.at(-1).type,'ko')

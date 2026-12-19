@@ -211,20 +211,37 @@ header{height:44px}
 #bio p{margin:2px 0 0}
 #choices button{font-size:clamp(13px,1.26vw,20px);overflow:hidden;text-overflow:ellipsis;border-bottom:3px solid var(--blue)}
 #choices button+button{border-bottom-color:var(--red)}
-#signature{position:absolute;inset:0;pointer-events:none;--paint:#f5b322;--direction:1;--edge:100%;overflow:hidden;background:linear-gradient(#060616 6%,transparent 6.3% 91%,#060616 91.5%)}
-#signature[data-kind=blast]{--paint:#fe5739}
-#signature[data-kind=drain]{--paint:#fc51a9}
-#signature[data-kind=stun]{--paint:#a483ff}
-#signature[data-kind=dash]{--paint:#47dcff}
-#signature[data-kind=counter]{--paint:#62ffa9}
-#signature[data-direction=left]{--direction:-1;--edge:0%}
-#signature::before{content:"";position:absolute;inset:-22%;background:repeating-conic-gradient(from 0deg at 50% 50%,transparent 0deg 2.7deg,var(--paint) 2.75deg 2.98deg,transparent 3deg 5.7deg);mask-image:radial-gradient(ellipse,transparent 0 36%,#000 76%);opacity:.7;transform:scale(calc(1.15 - var(--u)*.16)) rotate(calc(var(--u)*3deg))}
-#signature div{position:absolute;top:68%;left:48%;width:49%;padding:2.4vw 3.5vw;transform:translate(calc((1 - min(1,var(--u)*4))*45% * var(--direction)),-50%) skew(-10deg) rotate(-3deg);isolation:isolate}
-#signature div:before{content:"";position:absolute;inset:0 -18% 0 -4%;background:linear-gradient(100deg,var(--paint) 0 3%,#0b0b19f5 3% 72%,var(--paint));clip-path:polygon(0 9%,100% 0,100% 94%,0 100%);z-index:-1}
-#signature[data-direction=left] div{left:3%;text-align:right}
-#signature[data-direction=left] div:before{transform:scaleX(-1);inset:0 -4% 0 -18%}
-#signature small{display:block;font:700 clamp(11px,1.9vw,35px) Barlow;color:var(--paint);letter-spacing:.14em;text-transform:uppercase}
-#signature strong{display:block;font:400 min(4.65vw,10vh)/1.06 Anton;text-transform:uppercase;text-shadow:0 .07em #492533;text-wrap:balance}
+#signature{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4;--paint:#ffb423;--direction:1;
+  --enter:min(1,var(--u)*6);--exit:max(0,var(--u)*7 - 6);
+  opacity:clamp(0,calc(1 - var(--exit)),1);
+  background:radial-gradient(ellipse at 34% 45%,#fff9dc 0,var(--paint) 17%,#180f25 56%,#050514 76%)}
+#signature[data-kind=blast]{--paint:#ff4f28}
+#signature[data-kind=drain]{--paint:#f13889}
+#signature[data-kind=stun]{--paint:#b877ff}
+#signature[data-kind=dash]{--paint:#40ccff}
+#signature[data-kind=counter]{--paint:#15efa8}
+#signature[data-direction=left]{--direction:-1; background-position:90% center;background-size:148% 100%}
+#signature::before,#signature::after{content:"";position:absolute;inset:-12%;transform:scaleX(var(--direction))}
+#signature::before{background:repeating-conic-gradient(from -1deg at 33% 52%,#050312bb 0deg .9deg,transparent 1deg 5deg,#fffbeb70 5.05deg 5.58deg,transparent 5.7deg 9deg),radial-gradient(#080722ac 1.6px,transparent 1.9px) 0 0/7px 7px;
+  mask-image:radial-gradient(ellipse at 33% 50%,transparent 8%,#000 50%);scale:calc(1 + .18 * var(--u))}
+#signature::after{background:repeating-linear-gradient(-9deg,transparent 0 18px,#fbfbff9c 19px 20px,transparent 21px 45px,var(--paint) 46px 51px,transparent 52px 90px);
+  mask-image:linear-gradient(90deg,#000,transparent 17% 68%,#000);background-position:0 calc(190px * var(--u));opacity:.8}
+#signature aside{position:absolute;inset:0 40% 0 0;transform:translateX(calc((var(--enter) - 1)*55% * var(--direction))) scaleX(var(--direction))}
+#signature[data-direction=left] aside{left:40%;right:0}
+#signature aside::before{content:"";position:absolute;inset:0 -17% 0 -21%;background:linear-gradient(112deg,#fff2b0,var(--paint) 66%,#080518);
+  clip-path:polygon(0 28%,83% 6%,61% 24%,96% 21%,73% 36%,92% 49%,72% 53%,89% 85%,56% 68%,27% 99%,25% 68%,0 85%)}
+#signature aside img{position:absolute;inset:0;width:100%;height:133%;object-fit:contain;object-position:50% 1%;filter:drop-shadow(6px 2px #0c081e) drop-shadow(-3px -3px #fff2c4);
+  transform:scale(calc(1.02 + var(--u)*.105)) rotate(-3deg);transform-origin:50% 22%}
+#signature[data-seat="0"] img+img,#signature[data-seat="1"] img:first-child{display:none}
+#signature div{position:absolute;top:56%;left:47%;width:53%;padding:2.7vw 2.3vw;z-index:2;text-align:center;isolation:isolate;
+  transform:translate(calc((1 - var(--enter))*69% * var(--direction)),-50%) skew(-12deg) rotate(-7deg)}
+#signature[data-direction=left] div{left:0}
+#signature div:before,#signature div:after{content:"";position:absolute;z-index:-1;inset:-12% -10%;background:var(--paint);
+  clip-path:polygon(1% 12%,46% 7%,18% 0,100% 5%,94% 11%,100% 10%,88% 64%,99% 61%,84% 89%,98% 93%,55% 93%,64% 98%,0 92%,16% 84%,8% 75%,15% 68%,5% 63%,12% 49%,3% 50%,13% 14%)}
+#signature div:after{background:#0b0717;inset:-7% -8%}
+#signature small{display:inline-block;font:800 1.55vw/1 Barlow,sans-serif;color:#0a041b;letter-spacing:.14em;text-transform:uppercase;background:var(--paint);padding:.48em 1em;margin-bottom:.65vw}
+#signature strong{display:block;font:400 min(6.6vw,11vh)/1.08 Anton,sans-serif;text-transform:uppercase;color:#fff9e2;
+  text-shadow:0 .065em #a93626,.05em .13em #020213;text-wrap:balance;overflow-wrap:anywhere}
 #arena:has(#signature:not([hidden])) #hud{opacity:0}
 #shout{color:var(--gold)}
 #shout[data-id="big-jay-oakerson"]{color:var(--blue)}
@@ -258,36 +275,17 @@ header{height:44px}
  #p1,#p2{font-size:clamp(12px,3.4vw,16px)}
 }
 
-/* The opponent leaves frame for 33 simulation ticks. Use that space for
-   the selected illustration. Drive the reveal from the network clock. */
-#signature aside{
-  position:absolute;inset:8% -1% 22% 46%;overflow:hidden;
-  background:linear-gradient(145deg,#060618 8%,var(--paint) 71%);
-  clip-path:polygon(13% 15%,100% 0,100% 89%,0 100%,9% 71%,4% 72%,14% 45%,9% 47%);
-  transform:translateX(calc((1 - min(1,var(--u)*6))*75% * var(--direction))) scaleX(var(--direction));
-  opacity:clamp(0,calc((1 - var(--u))*11),1)
-}
-#signature aside::before{content:'';position:absolute;inset:0;background:radial-gradient(#0b0b19ad 1px,transparent 1.7px) 0 0/6px 6px}
-#signature aside::after{content:'';position:absolute;inset:0;background:linear-gradient(173deg,var(--paint) 0 14%,transparent 14.3% 15%,#fef9d9 15.3% 16%,transparent 16.3% 69%,#0806178a 79%)}
-#signature aside img{
-  position:absolute;width:100%;height:170%;top:-9%;left:4%;object-fit:cover;object-position:50% 0;
-  transform:scaleX(-1) scale(calc(1 + .12 * var(--u)));transform-origin:50% 23%
-}
-#signature[data-seat="0"] img+img,#signature[data-seat="1"] img:first-child{display:none}
-#signature[data-direction=left] aside{left:-1%;right:46%}
-#signature div{top:73%;padding:1.7vw 3.5vw}
-#signature strong{font-size:min(4.35vw,8.2vh)}
 #big.break{color:#72efff;font-size:min(7vw,12vh);top:32%;text-shadow:0 .06em #2449c1,0 .11em #080723,0 0 .34em #1260db}
 .side.escape .tag{color:#82eeff}
 .side.escape .power b{background:#65efff;box-shadow:0 0 12px #4ebeff}
 @media(max-aspect-ratio:1/1){
-  #signature aside{inset:9% -2% 65% 24%}
-  #signature[data-direction=left] aside{left:-2%;right:24%}
-  #signature div,#signature[data-direction=left] div{left:9%;width:82%;top:67%;padding:3vw;text-align:center}
-  #signature strong{font-size:7vw}
+  #signature aside,#signature[data-direction=left] aside{inset:7% 0 34%}
+  #signature div,#signature[data-direction=left] div{left:8%;width:84%;top:62%;padding:5vw 2vw}
+  #signature small{font-size:3.3vw}
+  #signature strong{font-size:9vw}
 }
 @media(prefers-reduced-motion:reduce){
-  #signature aside{display:none}
+  #signature{--enter:1;--exit:0} #signature aside img{transform:none} #signature::before,#signature::after{display:none}
   .health div{transition:none}
 }
 
@@ -362,3 +360,28 @@ header{height:44px}
   #turn{display:none}
   #touch{bottom:calc(24% - 14vw)}
 }
+
+#arena:has(#signature:not([hidden])) :is(#touch,#bottom,#shout,#turn){opacity:0}
+#arena:has(#bill:not([hidden])) #hud{opacity:0}
+#bill{top:72%;padding-block:1.7vh;background:linear-gradient(transparent,#09051abe,transparent)}
+#bill span{padding:.44em .25em;line-height:1.06;text-shadow:.04em .05em #120928}
+#bill b{color:#fff7ac;font-size:2.1em;transform:rotate(-9deg);text-shadow:0 .04em #fe8414,0 .08em #a92908}
+#bill[data-focus=left] span:first-child,#bill[data-focus=right] span:last-child{text-shadow:.04em .05em #060318,0 0 .41em #fff8}
+@media(orientation:portrait){#bill{top:60%}}
+
+/* The announcer's opponent is inked into the opposite side of the live shot. */
+#rivalInk{position:absolute;inset:0 -2% 0 45%;pointer-events:none;--corner:#e73033;isolation:isolate;
+  --slash:polygon(24% 0,100% 0,100% 100%,0 100%,12% 61%,5% 64%,19% 30%,12% 32%);
+  clip-path:var(--slash);background:#fff9ce}
+#rivalInk[data-focus=right]{transform:scaleX(-1);inset:0 45% 0 -2%;--corner:#31d6fa}
+#rivalInk::before,#rivalInk::after{content:"";position:absolute;inset:0 -1% 0 1%;clip-path:var(--slash)}
+#rivalInk::before{background:repeating-conic-gradient(at 59% 44%,transparent 0deg 5deg,#21072069 5.2deg 6deg),radial-gradient(ellipse at 46% 52%,#fffdbd 0,var(--corner) 48%,#0c0820 78%)}
+#rivalInk img{position:absolute;width:112%;height:142%;top:2%;left:-1%;object-fit:contain;object-position:50% 0;transform-origin:50% 22%;transform:scaleX(-1) scale(calc(1.03 + var(--beat)*.068));filter:drop-shadow(6px 0 #ffed94) contrast(1.08)}
+#rivalInk::after{background:radial-gradient(#08082242 1px,transparent 1.3px) 0 0/5px 5px,linear-gradient(transparent 43%,#070415 93%);mix-blend-mode:multiply}
+#rivalInk[data-focus=left] img:first-child,#rivalInk[data-focus=right] img:last-child{display:none}
+#arena:has(#bill:not([hidden])) #touch{opacity:.17}
+#arena:has(#bill:not([hidden])) #guide{opacity:0}
+@media(orientation:portrait){
+  #rivalInk,#rivalInk[data-focus=right]{top:calc(50% - 32.5vw);bottom:calc(50% - 32.5vw)}
+}
+@media(prefers-reduced-motion:reduce){#rivalInk{display:none}}

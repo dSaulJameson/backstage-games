@@ -4,6 +4,8 @@ import {uniform,accessories} from './kit.js'
 import {specialTitles} from '../../special-titles.js'
 import {matchScale} from '../../powers.js'
 import {stops,stats} from './index.js'
+import {BLOCK,chapters} from './campaign.js'
+import {loadAlley,alley,danger,streetProps,interval,bossCard,leaderName,accents} from './setpieces.js'
 import {stageImage} from '../../stages.js'
 import {ink,white,gold,red,cyan,colors,oval,rect,text,shape,line,grad,glow,star} from '../ring/art.js'
 
@@ -16,7 +18,7 @@ const look=(g,p)=>p.comic?g.fighterLook(p.comic,p.index):{
 const beam=(c,x,y,w,h,color)=>shape(c,[x+6,y,x+w,y,x+w-6,y+h,x,y+h],color)
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 const lights=['#ff8929','#ffb146','#40d5dc','#f12f57','#50ffbe']
-const sizeOf=p=>p.comic?1.26*matchScale(p.comic.id):p.type==='booker'?1.42:1.11
+const sizeOf=p=>p.comic?1.26*matchScale(p.comic.id):p.elite?1.42:1.11
 function night(c,t,neon){
   // The two pools of light face each other across the sidewalk. The back
   // row stays readable while the foreground catches a stronger rim.
@@ -55,8 +57,16 @@ function vent(c,x,t){
 }
 function road(g,s,t){
   const c=g.ctx
+  if(s.wave||s.go)loadAlley()
+  const backlot=s.stop*BLOCK+1280-s.camera
+  if(s.go&&backlot<1280&&backlot>-1280){
+    c.save();c.translate(backlot,0)
+    c.beginPath();c.rect(-.5,0,1281,720);c.clip()
+    alley(c,t,s.stop)
+    c.restore()
+  }
   for(let j=s.stop;j<=Math.min(stops.length-1,s.stop+1);j++){
-    const x=j*1280-s.camera
+    const x=j*BLOCK-s.camera
     if(x>=1280||x<=-1280)continue
     c.save();c.translate(x,0)
     c.beginPath();c.rect(-.5,0,1281,720);c.clip()
@@ -89,16 +99,16 @@ function road(g,s,t){
   }
   for(const y of [495,577,680])line(c,[0,y,1280,y],'#d9bbff18',2)
   night(c,t,lights[s.stop])
-  for(const x of [268,1540,3348,4057,6130])if(Math.abs(x-s.camera-640)<790)vent(c,x-s.camera,t)
-  for(let j=1;j<stops.length;j++){
+  for(const x of [268,1540,3348,4057,6130,7102,8111,9480,11103])if(Math.abs(x-s.camera-640)<790)vent(c,x-s.camera,t)
+  for(let j=1;j<2*stops.length-1;j++){
     const x=j*1280-s.camera
     if(x< -120||x>1390)continue
     rect(c,x-22,0,44,461,ink)
     rect(c,x-7,0,5,449,'#54435d')
     rect(c,x-50,172,100,129,ink)
     beam(c,x-44,178,88,116,red)
-    text(c,'LIVE',x,212,40,77,white,4)
-    text(c,'TONIGHT',x,260,22,77,white,4)
+    text(c,j%2?'EXIT':'LIVE',x,212,40,77,white,4)
+    text(c,j%2?'ALLEY':'TONIGHT',x,260,22,77,white,4)
     oval(c,x,458,38,8,ink)
     glow(c,x,188,112,'#ff2c6936')
   }
@@ -184,7 +194,7 @@ function actor(g,p,t){
   }
 }
 function label(c,p,t,placed,camera,ceiling){
-  if(!p.hp)return
+  if(!p.hp||p.elite)return
   const hero=!!p.comic,color=hero?colors[p.index]:red
   const size=sizeOf(p)
   const span=hero?25:p.wind?75:62
@@ -232,10 +242,10 @@ function label(c,p,t,placed,camera,ceiling){
 }
 function effect(g,e,t){
   const c=g.ctx,u=e.age/e.life
-  if(e.kind==='review'){
+  if(e.kind==='review'||e.kind==='reply'){
     c.save();c.translate(e.x,e.y);c.rotate(Math.sin(t*8)*.16)
     rect(c,-47,-18,94,36,white)
-    for(let i=0;i<5;i++)star(c,i*17-34,0,9,i?'#a89baa':red)
+    for(let i=0;i<5;i++)star(c,i*17-34,0,9,e.kind==='reply'?gold:i?'#a89baa':red)
     c.restore()
   }else if(e.kind==='flash'){
     shape(c,[e.x,e.y-28,e.x+335*e.dir,e.y-145,e.x+335*e.dir,e.y+84],'#d2fcff88')
@@ -279,22 +289,42 @@ function hud(g,s,t,titles){
     rect(c,x+82+(w-104)*.4,68,2,14,white)
     if(p.energy>=40)text(c,'SPECIAL',x+w-47,77,14,64,white,4)
   }
-  if(s.go){
+  if(s.go&&!titles){
     const x=1117+11*Math.sin(t*7)
     shape(c,[x-35,214,x+45,214,x+45,195,x+105,245,x+45,295,x+45,276,x-35,276],gold,ink,5)
     text(c,'GO!',x+9,246,44,76,ink)
+    beam(c,727,113,493,84,ink)
+    text(c,'BACKSTAGE RUN',756,139,29,267,gold,0,'left')
+    text(c,'Jump the cases. Grab all three tickets for full hype.',754,175,20,438,white,0,'left')
+    for(let i=0;i<3;i++)star(c,1080+i*41,141,16,i<s.passes?gold:'#6f657c')
   }
-  if(s.banner>0&&!titles){
-    const line=s.wave===0?stops[s.stop][1].toUpperCase():s.stop===4?'THE BOOKER':'LAST CALL!'
+  if(s.banner>0&&!titles&&!s.leader){
+    const chapter=chapters[s.stop]
+    const line=s.wave===0?chapter.title:'LAST CALL!'
     c.save();c.translate(640,168);c.rotate(-.043)
     c.globalAlpha=Math.min(1,s.banner/15)
-    beam(c,-225,-33,450,78,red);beam(c,-230,-40,450,78,ink)
-    text(c,line,0,0,49,410,gold)
+    beam(c,-268,-43,547,97,red);beam(c,-276,-51,547,97,ink)
+    text(c,line,0,-16,44,475,gold)
+    text(c,chapter.objective,0,23,21,499,white)
+    c.restore()
+  }
+  if(s.leader?.hp){
+    const boss=s.leader
+    const incoming=s.traps.some(a=>a.age<a.delay)
+    const call=incoming?'JUMP!':s.stop===2?'BOSS':'PHASE 0'+boss.phase
+    c.save()
+    if(titles){c.translate(0,505)}
+    beam(c,366,104,553,67,ink)
+    text(c,leaderName(s),396,126,25,280,white,0,'left')
+    text(c,call,886,126,23,150,incoming?gold:cyan,0,'right')
+    rect(c,394,145,488,13,'#493247')
+    rect(c,394,145,488*boss.hp/boss.max,13,incoming?gold:red)
+    if(s.stop===4)for(let i=1;i<3;i++)rect(c,394+488*i/3,145,4,13,ink)
     c.restore()
   }
   rect(c,0,678,1280,42,'#0b0919ed')
   rect(c,0,678,1280,2,lights[s.stop]+'b0')
-  text(c,(s.stop+1)+' / 5   '+stops[s.stop][1].toUpperCase(),19,701,21,319,white,0,'left')
+  text(c,s.go?'NEXT   /   '+stops[s.stop+1][1].toUpperCase():(s.stop+1)+' / 5   '+stops[s.stop][1].toUpperCase(),19,701,21,351,white,0,'left')
   if(s.streak>=2){
     const tint=s.multiplier===4?gold:cyan
     beam(c,406,681,468,39,'#292039')
@@ -311,6 +341,8 @@ function hud(g,s,t,titles){
 export function draw(g,s){
   const c=g.ctx,t=s.tick/60
   road(g,s,reduced?.matches?0:t)
+  if(s.breakTime){interval(g,s,stops,reduced?.matches);return}
+  if(s.cutin){bossCard(c,s,reduced?.matches);return}
   c.save()
   const still=reduced?.matches
   if(s.shake&&!still)c.translate(Math.sin(t*140)*s.shake,Math.cos(t*130)*s.shake)
@@ -333,21 +365,37 @@ export function draw(g,s){
     text(c,'+',d.x,d.y-23+Math.sin(t*6)*4,33,33,white)
   }
   const cast=[...s.players,...s.enemies].sort((a,b)=>a.y-b.y)
+  danger(c,s,still?0:t)
   for(const p of cast)floorMark(c,p)
-  for(const p of cast)actor(g,p,t)
+  let from=-Infinity
+  for(const p of cast){
+    if(s.go)streetProps(c,s,still?0:t,from,p.y)
+    actor(g,p,t)
+    from=p.y
+  }
+  if(s.go)streetProps(c,s,still?0:t,from,Infinity)
   for(const e of s.effects)effect(g,e,t)
+  accents(c,s,still)
   c.restore()
   // Keep projectiles and status icons behind the title strip. The menu
   // stays in screen space even while the street scrolls between clubs.
+  // Leave space above a jump kick. Compress the strip toward the HUD as
+  // a player climbs, restoring its full height on the way back down.
+  const rise=Math.max(0,...s.players.map(p=>p.z))
+  c.save()
+  c.translate(0,107)
+  c.scale(1,1-Math.min(.48,rise/260))
   const titles=specialTitles(c,s,t,casts.map(p=>({f:look(g,p),move:p.comic.move.name,
-    progress:p.age/p.length})),g.paintEffect,still,107)
+    progress:p.age/p.length})),g.paintEffect,still,0)
+  c.restore()
   c.translate(-s.camera,0)
   const placed=cast.filter(p=>p.hp).map(p=>({
     x:p.x,top:p.y-p.z-198*sizeOf(p),bottom:p.y-p.z-130*sizeOf(p),span:33*sizeOf(p)
   }))
   // A signature can persist a few frames after its caster is hit, so reserve
   // the tallest panel until the shared title renderer has cleared the strip.
-  const ceiling=titles?231:106
+  if(s.go)placed.push({x:s.camera+977,span:253,top:106,bottom:200})
+  const ceiling=titles?231-Math.min(.48,rise/260)*116:s.banner?231:s.leader?177:106
   for(const p of s.players)label(c,p,t,placed,s.camera,ceiling)
   for(const p of s.enemies)if(p.wind)label(c,p,t,placed,s.camera,ceiling)
   for(const p of s.enemies)if(!p.wind)label(c,p,t,placed,s.camera,ceiling)

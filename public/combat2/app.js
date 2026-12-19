@@ -1,6 +1,6 @@
 import {loadRoster} from '../art.js'
 import { keyboard, keyLabel } from '../keyboard.js'
-import { createDuel, stepDuel, canBreakCombo } from './duel.js'
+import { createDuel, stepDuel, canBreakCombo, stanceGap } from './duel.js'
 import { createEffects } from '../sfx.js'
 import { music, mixEffects } from '../music.js'
 
@@ -379,7 +379,7 @@ function rehearsal(){
   const s=createDuel({roster,first,second,cpu:false})
   while(s.phase==='intro')stepDuel(s)
   const actor=s.players[demo]
-  const gap=actor.kind==='counter'?1.24:actor.kind==='dash'?3.6:Math.min(4,actor.reach*.86)
+  const gap=Math.max(stanceGap(...s.players),actor.kind==='counter'?1.24:actor.kind==='dash'?3.6:Math.min(4,actor.reach*.86))
   s.players[0].x=-gap/2;s.players[1].x=gap/2
   s.age=30
   return s
@@ -408,6 +408,8 @@ async function begin(next,player){
   if(state.phase==='intro')announce(next.players)
   const panel=$('signature').querySelector('aside')
   panel.replaceChildren(...next.players.map(p=>artFor(cast.get(p.id),panel,true)))
+  const ink=$('rivalInk')
+  ink.replaceChildren(...next.players.map(p=>artFor(cast.get(p.id),ink,true)))
   const spans=$$('#bill span')
   next.players.forEach((p,i)=>{
     spans[i].textContent=names[p.id]
@@ -512,6 +514,12 @@ function render(){
   const bill=$('bill')
   bill.hidden=s.phase!=='intro'||s.round!==1||s.age>=146
   if(!bill.hidden)bill.dataset.focus=s.age<64?'left':s.age<120?'right':'both'
+  const ink=$('rivalInk')
+  ink.hidden=bill.hidden||s.age>=120
+  if(!ink.hidden){
+    ink.dataset.focus=bill.dataset.focus
+    ink.style.setProperty('--beat',Math.min(1,(s.age%64)/55))
+  }
   const strike=s.events.findLast(e=>e.type==='hit'&&e.age<32&&(e.combo>1||e.move==='special'||e.move==='throw'))
   const combo=$('combo')
   const burst=s.events.findLast(e=>e.type==='burst'&&e.age<28)

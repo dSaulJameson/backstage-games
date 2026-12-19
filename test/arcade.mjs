@@ -128,6 +128,83 @@ test('A teammate can extend a hit streak for double points, then the window expi
   assert.equal(s.multiplier,1)
   assert.equal(s.best,5)
 })
+test('Wrestlers separate along either axis, grapple at guard distance and release after a reversal',()=>{
+  const run=make('wrestling',4)
+  run.intro=0
+  const [a,b,c,d]=run.state.players
+  Object.assign(a,{x:-445,z:0})
+  Object.assign(b,{x:-405,z:0})
+  Object.assign(c,{x:360,z:115})
+  Object.assign(d,{x:360,z:155})
+  run.advance([0,0,0,0])
+  assert.equal(a.x,-445)
+  assert.ok(b.x-a.x>=153)
+  assert.equal(d.z,155)
+  assert.ok(d.z-c.z>=113)
+  run.advance([32,0,0,0])
+  assert.deepEqual([a.action,b.action],['clutch','grabbed'])
+  assert.equal(b.x-a.x,116)
+  for(let i=0;i<4;i++)run.advance([0,0,0,0])
+  run.advance([0,64,0,0])
+  assert.deepEqual([a.action,b.action],['stun','ready'])
+  assert.ok(b.x-a.x>=153)
+})
+test('A blocked rope run turns back and still connects with an opponent on the return',()=>{
+  const run=make('wrestling',3)
+  run.intro=0
+  const [a,b,c]=run.state.players
+  Object.assign(a,{x:291,z:0})
+  Object.assign(b,{x:445,z:0})
+  Object.assign(c,{x:-200,z:0})
+  run.advance([64,0,0])
+  for(let i=0;i<85;i++)run.advance([0,0,0])
+  assert.equal(a.action,'ready')
+  assert.equal(c.hp,88)
+  assert.equal(c.action,'down')
+})
+test('A third wrestler stays clear of both bodies but can still break up a pin',()=>{
+  const run=make('wrestling',3)
+  run.intro=0
+  const [p,q,r]=run.state.players
+  Object.assign(p,{x:-154,z:0})
+  Object.assign(q,{x:0,z:0,action:'down',elapsed:1,downFor:3})
+  Object.assign(r,{x:154,z:0})
+  run.advance([32,0,0])
+  for(let i=0;i<6;i++){
+    run.advance([0,0,1])
+    assert.equal(p.action,'pin')
+    assert.equal(q.action,'pinned')
+    assert.equal(q.x-p.x,22)
+    assert.ok(r.x-q.x>153)
+  }
+  run.advance([0,0,16])
+  for(let i=0;i<7;i++)run.advance([0,0,0])
+  assert.equal(p.action,'stun')
+  assert.equal(q.action,'down')
+  assert.ok(run.state.effects.some(e=>e.word==='SAVE!'))
+})
+test('Four CPU wrestlers can slam and pin without unlinked bodies piling up',()=>{
+  const seen=new Set()
+  for(const seed of [153,154,155,156]){
+    const run=make('wrestling',4,0,seed)
+    run.intro=0
+    for(let i=0;i<=6000&&!run.done;i++){
+      run.advance([CPU,CPU,CPU,CPU])
+      const {players}=run.state
+      for(const p of players){
+        seen.add(p.action)
+        assert.ok(Math.abs(p.x)<=445.001&&Math.abs(p.z)<=155.001)
+        if(p.other!==null)assert.equal(players[p.other].other,p.index)
+        if(p.action==='ropes'||p.action==='rush')assert.ok(p.elapsed<1.5)
+        for(const q of players)if(p.index<q.index&&q.index!==p.other){
+          assert.ok(Math.hypot(q.x-p.x,(q.z-p.z)*1.35)>150)
+        }
+      }
+    }
+    assert.ok(run.done)
+  }
+  for(const action of ['strike','toss','pin','pinned','rush'])assert.ok(seen.has(action),action)
+})
 test('A timed kickout tap grants a double escape and hype only once per count',()=>{
   const run=make('wrestling',2)
   run.intro=0

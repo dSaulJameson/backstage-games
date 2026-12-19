@@ -1,6 +1,9 @@
 import { draw } from './view.js'
 
 const duration=100, edge=445, depth=155
+// Standing guards span about 150 mat units. Leave a little extra reach for
+// a moving target during the jab's wind-up and a narrower window for a tie-up.
+const stance=154, grabRange=173, pinRange=187, punchRange=192, rushRange=173
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x))
 // Keep state math identical in V8, WebKit and Firefox. Trigonometry lives in the renderer.
 const length=(x,y)=>Math.sqrt(x*x+y*y)
@@ -69,8 +72,9 @@ function grapple(s,p,q){
   p.face=direction(p,q)
   q.face=-p.face
   p.z=q.z=(q.z+p.z)/2
-  const shift=p.face*28
-  const cx=clamp((q.x+p.x)/2,-edge+28,edge-28)
+  // Join the hands at the centre, keeping both heads and torsos apart.
+  const shift=p.face*58
+  const cx=clamp((q.x+p.x)/2,-edge+58,edge-58)
   p.x=cx-shift
   q.x=cx+shift
   enter(p,'clutch',q)
@@ -83,11 +87,12 @@ function throwOver(s,p,q){
   enter(p,'toss',q)
   enter(q,'thrown',p)
   q.start=q.x
-  if(Math.abs(p.x-p.face*142)>edge){
+  const landing=p.finisher?stance:stance+12
+  if(Math.abs(p.x-p.face*landing)>edge){
     p.face*=-1
     q.face=-p.face
   }
-  q.end=p.x-p.face*(p.finisher?92:142)
+  q.end=p.x-p.face*landing
   mark(s,p,p.finisher?p.signature:trio[p.style],'throw')
 }
 function cover(s,p,q){
@@ -125,8 +130,8 @@ function control(s,p,input,dt){
   if(input.b) {
     const victim=closest(s,p,q=>q.action==='down'&&q.elapsed>.18)
     const other=closest(s,p,q=>vulnerable(q)&&q.action!=='pin')
-    if(victim&&distance(p,victim)<130)cover(s,p,victim)
-    else if(other&&distance(p,other)<97)grapple(s,p,other)
+    if(victim&&distance(p,victim)<pinRange)cover(s,p,victim)
+    else if(other&&distance(p,other)<grabRange)grapple(s,p,other)
     else enter(p,'miss')
   } else if(input.a){
     enter(p,'strike')
@@ -135,6 +140,9 @@ function control(s,p,input,dt){
     p.cool=4.4
     enter(p,'ropes')
     p.face=Math.abs(mx)>.25?Math.sign(mx):p.x>=0?1:-1
+    // A crowd can block the lane short of the ropes. Turn back if the
+    // expected arrival time passes instead of sprinting in place.
+    p.runUntil=(edge-p.x*p.face)/680+.15
   }
 }
 function update(s,p,input,dt){
@@ -146,7 +154,7 @@ function update(s,p,input,dt){
       if(!p.landed&&t>=.105) {
         p.landed=true
         const victim=closest(s,p,vulnerable)
-        if(victim&&distance(p,victim)<126) {
+        if(victim&&distance(p,victim)<punchRange) {
           p.face=direction(p,victim)
           hit(s,p,victim,false)
         }
@@ -156,9 +164,10 @@ function update(s,p,input,dt){
     case 'ropes':
       p.x+=p.face*680*dt
       p.z+=(input.my||0)*196*dt
-      if(Math.abs(p.x)>=edge){
+      if(p.x*p.face>=edge||t>=p.runUntil){
         p.face*=-1
         enter(p,'rush')
+        p.runUntil=(edge-p.x*p.face)/780+.15
         mark(s,p,'','rebound')
       }
       break
@@ -166,10 +175,10 @@ function update(s,p,input,dt){
       p.x+=p.face*780*dt
       p.z+=(input.my||0)*230*dt
       const victim=closest(s,p,q=>vulnerable(q)&&(q.x-p.x)*p.face>=-12)
-      if(victim&&distance(victim,p)<92){
+      if(victim&&distance(victim,p)<rushRange){
         hit(s,p,victim,true)
         enter(p,'miss')
-      }else if(p.x*p.face>=edge)enter(p,'ready')
+      }else if(p.x*p.face>=edge||t>=p.runUntil)enter(p,'ready')
       break
     }
     case 'clutch':if(t>=.55)throwOver(s,p,q);break
@@ -233,6 +242,45 @@ function update(s,p,input,dt){
   }
 }
 
+// A lock is one movable body to anyone outside it. Keep both participants
+// together, including the start and end of a throw currently in flight.
+function displace(s,p,x,z) {
+  const q=s.players[p.other]
+  if(q){
+    x=clamp(x,-edge-Math.min(p.x,q.x),edge-Math.max(p.x,q.x))
+    q.x+=x
+    const tossed=p.action==='thrown'?p:q.action==='thrown'?q:null
+    if(tossed){
+      tossed.start+=x
+      tossed.end=clamp(tossed.end+x,-edge,edge)
+    }
+  }
+  p.x=clamp(p.x+x,-edge,edge)
+  p.z=clamp(p.z+z,-depth,depth)
+  if(q)q.z=p.z
+}
+
+function separate(s){
+  // Resolve in the same elliptical coordinates as attacks. A purely
+  // horizontal shove cannot separate opponents lined up along the ropes.
+  // Multiple passes transfer pressure through crowds and into a free lane.
+  for(let pass=0;pass<24;pass++){
+    let moved=false
+    for(const p of s.players)for(const q of s.players){
+      if(p.index>=q.index||p.other===q.index)continue
+      const d=distance(p,q)
+      if(d>=stance-.01)continue
+      const dx=d?(q.x-p.x)/d:1, dz=d?(q.z-p.z)/d:0
+      const weight=attached(p)===attached(q)?.5:attached(p)?.25:.75
+      const push=stance-d
+      displace(s,p,-dx*push*weight,-dz*push*weight)
+      displace(s,q,dx*push*(1-weight),dz*push*(1-weight))
+      moved=true
+    }
+    if(!moved)break
+  }
+}
+
 function step(s,inputs,dt) {
   if(s.finished)return
   s.t+=dt
@@ -248,18 +296,11 @@ function step(s,inputs,dt) {
   for(let k=0;k<s.players.length;k++) {
     const p=s.players[(s.tick+k)%s.players.length]
     update(s,p,inputs[p.index]||{},dt)
-    if(s.finished)return
     p.x=clamp(p.x,-edge,edge);p.z=clamp(p.z,-depth,depth)
+    if(s.finished)break
   }
-  for (const p of s.players)for (const q of s.players){
-    if(p.index>=q.index||attached(p)||attached(q)||p.action==='down'||q.action==='down')continue
-    const d=distance(p,q)
-    if(d>=60)continue
-    const shift=(60-d)*.5*(Math.sign(q.x-p.x)||1)
-    p.x=clamp(p.x-shift,-edge,edge)
-    q.x=clamp(q.x+shift,-edge,edge)
-  }
-  if(s.t>=duration-1e-8)finish(s)
+  separate(s)
+  if(!s.finished&&s.t>=duration-1e-8)finish(s)
 }
 
 function bot(s,index,dt){
@@ -288,13 +329,13 @@ function bot(s,index,dt){
   const d=distance(p,victim)
   const walk={mx:clamp(x/37,-1,1),my:clamp(z/28,-1,1)}
   if(!free(p))return walk
-  if(ai.delay>0)return d>76?walk:{}
+  if(ai.delay>0)return d>stance+5?walk:{}
   ai.delay=.19+chance()*.12-level*.135
-  if(down&&!rival&&d<112&&down.elapsed>.2)return {b:true}
-  if(rival&&d<114&&chance()<.35+level*.56)return {a:true}
-  if(d<91&&chance()<.61+level*.35)return chance()<.68?{b:true}:{a:true}
-  if(d<114&&chance()<level*.4)return {a:true}
-  if(d>205&&Math.abs(z)<82&&p.cool<=0&&chance()<.37)return {c:true}
+  if(down&&!rival&&d<pinRange-6&&down.elapsed>.2)return {b:true}
+  if(rival&&d<punchRange&&chance()<.35+level*.56)return {a:true}
+  if(d<grabRange-4&&chance()<.61+level*.35)return chance()<.68?{b:true}:{a:true}
+  if(d<punchRange-5&&chance()<level*.4)return {a:true}
+  if(d>punchRange+94&&Math.abs(z)<82&&p.cool<=0&&chance()<.37)return {c:true}
   return walk
 }
 

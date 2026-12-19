@@ -11,13 +11,16 @@ export function enemyLook(type){
   if(plates.has(type))return plates.get(type)
   const [top,shirt,pants,accent,build,height,skin,shadow,umber,shine]=cast[type]
   const portrait=document.createElement('canvas')
-  portrait.width=240
-  portrait.height=280
+  const scale=type==='booker'||type==='stag'?2:1
+  portrait.width=240*scale
+  portrait.height=280*scale
   // The fighter renderer accepts decoded images with intrinsic dimensions.
   portrait.naturalWidth=portrait.width
   portrait.naturalHeight=portrait.height
   const look={top,shirt,pants,accent,build,height,skin,shadow,portrait}
-  illustrate(portrait.getContext('2d'),type,{skin,shadow,umber,shine,accent})
+  const c=portrait.getContext('2d')
+  c.scale(scale,scale)
+  illustrate(c,type,{skin,shadow,umber,shine,accent})
   plates.set(type,look)
   return look
 }

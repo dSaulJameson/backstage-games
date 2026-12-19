@@ -26,6 +26,8 @@ async function build(){
   await p.goto(base+'arcade/')
   const out=await p.evaluate(async roster=>{
     const entry=document.querySelector('script[src$="/arcade/app.js"]').src
+    const {loadStands}=await import(new URL('./ring/venue.js',entry))
+    await loadStands()
     const {loadLandscape}=await import(new URL('./minis/scenery.js',entry))
     const {catalog}=await import(new URL('./catalog.js',entry))
     const {preload,preloadPoses,previewFighters,still}=await import(new URL('./presentation.js',entry))

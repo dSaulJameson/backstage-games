@@ -103,7 +103,7 @@ function impact(c,e){
     c.scale(.73,.73);shape(c,burst,gold)
     star(c,0,0,r*.58,white);c.restore()
   }
-  if(e.word&&e.style!=='count'&&e.style!=='throw'&&e.style!=='pin'){
+  if(e.word&&e.style!=='hit'&&e.style!=='count'&&e.style!=='throw'&&e.style!=='pin'){
     // Reversals often happen just as the next grapple starts. Put that
     // callout by the mat, away from the next prompt and both faces.
     c.translate(0,e.style==='save'?106-age*28:-104-age*57);c.rotate(-.084)
@@ -149,6 +149,47 @@ function count(c,p,s){
     text(c,String(p.count)+'!',x,250,56+k*20,109,gold,8)
   }
 }
+// Keep both pairs readable in a four-way bout. With a single opponent,
+// dolly in as the wrestlers close, leaving room for lifts and the referee.
+function ringside(c,players){
+  if(players.length!==2||reduced?.matches)return
+  const [[ax,ay],[bx,by]]=players.map(p=>project(p.x,p.z))
+  const spread=Math.max(Math.abs(ax-bx),Math.abs(ay-by)*2)
+  const amount=unit(1-spread/1040)
+  const zoom=1.07+.27*amount
+  const midX=(ax+bx)*.5,midY=(ay+by)*.5
+  const x=Math.min(1140,Math.max(140,640+(midX-640)*2.4))
+  const y=Math.min(575,Math.max(156,225+(midY-453)*1.84))
+  c.translate(x,y);c.scale(zoom,zoom);c.translate(-x,-y)
+}
+
+function throwPanel(c,g,s,e,paired) {
+  const color=colors[e.index]
+  const actor=s.players[e.index]
+  const left=paired?paired===1:e.x>=0
+  const u=reduced?.matches?1:unit(e.life*9)*unit((.71-e.life)*7)
+  c.save()
+  c.translate(left?-50:1330,paired?608:111)
+  if(paired)c.scale(.81,.81)
+  if(!left)c.scale(-1,1)
+  c.translate((1-u)*-480,0)
+  c.transform(1,-.056,0,1,0,15)
+  const edge=[0,0,457,0,410,18,483,12,422,60,464,56,383,132,0,132]
+  shape(c,edge,ink,color,5)
+  c.clip()
+  rect(c,0,0,454,132,grad(c,0,132,ink,color+'87',ink))
+  for(let j=0;j<30;j++){
+    const x=158+(117*j)%280,y=3+(j*97)%128
+    shape(c,[x,y,x-175,y+7,x-85,y-2],j%3?color+'a0':white)
+  }
+  if(!g.bust?.(c,actor.character,143,260,266,1))g.head(c,actor.character,143,74,124,1)
+  shape(c,[190,26,490,26,449,100,167,100,191,89,166,92],ink)
+  c.translate(302,0)
+  if(!left)c.scale(-1,1)
+  text(c,'P'+(e.index+1)+'   /   '+(actor.finisher?'FINISHER':'GRAPPLE'),0,42,16,176,color,2)
+  text(c,e.word.toUpperCase(),0,74,31,212,white,3)
+  c.restore()
+}
 export function draw(g,s){
   const c=g.ctx,t=s.t
   c.save()
@@ -158,15 +199,16 @@ export function draw(g,s){
   const slam=s.effects.find(e=>e.style==='hit'&&e.word&&e.life<.48)
   // Move the ring under the broadcast overlay. Keep the outer ropes and
   // bystanders in shot when a second pair of wrestlers is still playing.
+  ringside(c,s.players)
   const focus=thrower||pin
   if(focus&&!reduced?.matches){
     const [x,y]=project(focus.x,focus.z)
     const amount=thrower?Math.sin(unit(thrower.elapsed/.72)*pi)**2:unit(pin.elapsed*3)
-    const zoom=1+amount*(s.players.length===2 ? (thrower ? .14 : .25) : .05)
+    const zoom=1+amount*(s.players.length===2 ? (thrower ? .055 : .11) : .05)
     const pivotX=Math.min(1090,Math.max(190,x)),pivotY=thrower?Math.max(180,y-260):Math.min(622,y+48)
     c.translate(pivotX,pivotY);c.scale(zoom,zoom);c.translate(-pivotX,-pivotY)
     // Track upward launches while keeping the raised boots under the clock.
-    if(thrower)c.translate(0,amount*Math.max(4,516-y)*.78)
+    if(thrower)c.translate(0,amount*Math.max(4,530-y)*.86)
   }
   if(thump&&!reduced?.matches){
     const k=unit(1-thump.life/.18)*(thump.word?7:3)
@@ -203,12 +245,21 @@ export function draw(g,s){
   for (const p of s.players)badge(c,p)
   c.restore()
   hud(g,s)
-  for(const e of s.effects)if(e.style==='throw'&&e.life<.69){
-    const right=e.x<0
-    const x=right?1062:218
-    const top=pin?262:106
-    shape(c,[x-152,top,x+158,top,x+146,top+44,x-160,top+44],ink,colors[e.index],3)
-    text(c,e.word.toUpperCase(),x,top+24,27,275,gold)
+  // Replace floating hit text over faces with a broadcast cutaway out of the action.
+  const moves=s.effects.filter(e=>e.style==='throw'&&e.life<.69)
+  if(!pin){
+    if(moves.length>1)moves.sort((a,b)=>a.x-b.x)
+    moves.forEach((e,i)=>throwPanel(c,g,s,e,moves.length>1?i+1:0))
+  }
+  if(slam&&!pin&&!moves.length){
+    const x=slam.x>0?188:1092
+    c.save()
+    c.translate(x,174);c.rotate(-.082)
+    const burst=unit(1-slam.life/.48)
+    c.globalAlpha=unit(burst*4)
+    shape(c,[-161,-19,165,-34,118,-11,161,-10,138,31,-137,37,-112,15,-151,21],ink,colors[slam.index],4)
+    text(c,slam.word.toUpperCase(),0,0,44+burst*7,246,gold,5)
+    c.restore()
   }
   for(const p of s.players)if(p.action==='pin')count(c,p,s)
 }
