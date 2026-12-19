@@ -7,7 +7,7 @@ import { character, clock, oval, circle } from './graphics.js';
 // get a team bonus. The losing side slides into the mud-and-mustard pit.
 
 const duration = 70;
-const FEET = 612, ROPE_Y = FEET - 66, PIT = { x: 640, y: FEET + 6, rx: 150, ry: 40 };
+const FEET = 612, ROPE_Y = FEET - 92, PIT = { x: 640, y: FEET + 6, rx: 150, ry: 40 };
 const SCALE = 1.8;
 const LIMIT = 110, MAX_PULL = 15, SPLASH = 2.9, C = 24;
 const BEATS = [0.6, 0.55, 0.5];
@@ -238,13 +238,16 @@ export default {
       }
       return { x, y, sunk };
     };
+    // The cable runs under the hands. Drawing it last also covered the
+    // faces of the smaller crouched players on the outside of each team.
+    drawRope(ctx, s, pos);
     for (const p of order) {
       const { x, y, sunk } = pos(p), ch = character(p.character), team = teams[p.team];
       const scale = SCALE / Math.max(ch.size, 0.88);
       const pulling = s.phase === 'pull';
       const lean = pulling ? 0.1 + (p.pullT > 0 ? 0.1 * p.pullT / 0.28 : 0) : 0.04;
       const won = (s.phase === 'splash' || s.phase === 'over') && p.team === s.roundWinner;
-      const pose = sunk > 0 ? 'hit' : won ? 'cheer' : p.pullT > 0.1 ? 'throw' : 'idle';
+      const pose = sunk > 0 ? 'hit' : won ? 'cheer' : 'grab';
       oval(ctx, x, FEET + 3, 46, 12, '#4a5a7a40');
       oval(ctx, x, FEET + 3, 36, 8, team.color + '50');
       g.character(x, y, p.character, p.team, {
@@ -254,8 +257,6 @@ export default {
       if (p.dunks > 0 && (!sunk || s.phaseT > 0.5)) drawMud(ctx, x, y - 40 * scale, scale, p.index, p.dunks);
     }
     if (s.phase === 'splash' || s.phase === 'over') drawPit(ctx, s.t, true);
-
-    drawRope(ctx, s, pos);
 
     // Rhythm cues above each player.
     for (const p of s.players) {

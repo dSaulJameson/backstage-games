@@ -636,9 +636,9 @@ function drawSledder(g, s, p) {
     ctx.lineTo(20, yy);
     ctx.stroke();
   }
-  const pose = p.crash > 0 ? 'hit' : p.finishTime !== null ? 'cheer' : p.air > 0 ? 'jump' : 'idle';
+  const pose = p.crash > 0 ? 'hit' : p.finishTime !== null ? 'cheer' : p.air > 0 ? 'jump' : p.tuck ? 'grab' : 'block';
   g.character(0, 0, p.character, p.team, {
-    scale: 0.82 / Math.max(0.9, ch.size), pose, squash: p.tuck ? 1.4 : 0, bob: p.air > 0 ? 0 : Math.abs(Math.sin(s.t * 14)) * 1.2,
+    scale: 0.82 / Math.max(0.9, ch.size), pose, flip:p.steer<-.1, bob: p.air > 0 ? 0 : Math.abs(Math.sin(s.t * 14)) * 1.2,
   });
   // Front curl and rope cover the legs.
   g.box(-26, -6, 52, 16, 8, '#b5763f', '#6d4021', 2);

@@ -2,6 +2,10 @@
 // royale. The caller translates g.ctx to the projected feet. Heads are the
 // supplied portraits through g.head, and costume colours come from costumes.js.
 import {costume} from '../../costumes.js'
+import {shootingPose} from './painted.js'
+import {reaction} from './reaction.js'
+import {locomotion,lowReady,measureLegs,stepPose} from './stride.js'
+import {grip} from './grips.js'
 
 const TAU=Math.PI*2,PI=Math.PI
 const ink='#0b0814',metal='#262a38',steel='#4b5370',shine='#aeb9e6'
@@ -401,13 +405,103 @@ function downed(g,c,p,f,color,t){
   c.restore()
 }
 
-export function drawActor(g,p,t,color='#ff3d7f',local=false){
+// The overhead renderer runs without WebGL. Reuse the street's footfall
+// clock and measured inseam, drawing each leg in joined canvas strips.
+const motions=new WeakMap(),profiles=new WeakMap()
+function profileFor(frame){
+  const {image,x,y,w,h}=frame
+  if(!profiles.has(image))profiles.set(image,new Map())
+  const pages=profiles.get(image),key=x+','+y
+  if(!pages.has(key)){
+    const page=document.createElement('canvas')
+    page.width=w;page.height=h
+    const ctx=page.getContext('2d')
+    ctx.drawImage(image,x,y,w,h,0,0,w,h)
+    pages.set(key,measureLegs(ctx.getImageData(0,0,w,h).data,w,h))
+  }
+  return pages.get(key)
+}
+function carryFigure(c,pose,p,tick,color){
+  const {frame,dir,view}=pose
+  const {image,x,y,w,h,scale,anchor}=frame
+  const height=94*scale,width=height*w/h
+  const m=locomotion(p,tick,motions.get(p))
+  motions.set(p,m)
+  const {cut,split,feet}=profileFor(frame),seam=1-cut
+  const bob=m.amount*(2.2+1.7*Math.cos(m.phase*TAU*2))
+  const low=lowReady(p,tick)
+  for(let i=0;i<2;i++){
+    const u=i?split:0,dw=i?1-split:split
+    const foot=stepPose(m,dir<0?1-i:i,m.ux,m.uy)
+    // Pull the wide resting stance in underneath the moving pelvis.
+    const spread=view==='aimSide'?(m.skate?11:7):10
+    const base=(split-feet[i].ankle)*width+(i?spread:-spread)
+    const dx=m.amount*(.8*base+foot.x*dir),dy=m.amount*(.74*foot.z-foot.lift)
+    const bend=view==='aimSide'?foot.lift*.42*m.amount:0
+    function segment(a,b,x1,y1,x2,y2){
+      const length=(b-a)*height
+      c.save()
+      c.translate(x1,(a-1)*height+y1)
+      c.transform(1,0,(x2-x1)/length,1+(y2-y1)/length,0,0)
+      c.drawImage(image,x+u*w,y+a*h,dw*w,(b-a)*h,(u-anchor)*width,0,dw*width,length+.25)
+      c.restore()
+    }
+    // Ease through the knee, then leave the foot rigid.
+    const offset=u=>dx*u+4*u*(1-u)*bend
+    const level=u=>bob+(dy-bob)*u
+    const joint=u=>seam+cut*.85*u
+    for(let j=0;j<5;j++){
+      const a=j/5,b=(j+1)/5
+      segment(joint(a),joint(b),offset(a),level(a),offset(b),level(b))
+    }
+    segment(joint(1),1,dx,dy,dx,dy)
+  }
+  c.translate(0,bob)
+  const bend=view==='aimSide' ? .32*low : 0
+  // Pivot at the back of the belt so the waist overlaps both thighs.
+  const pivot=(split-anchor)*width-15
+  c.translate(pivot,-height*cut);c.rotate(bend);c.translate(-pivot,height*cut)
+  c.drawImage(image,x,y,w,h*seam,-width*anchor,-height,width,height*seam+.3)
+  if(view==='aim'&&low>.08){
+    const [u,v]=grip(p.character)
+    c.translate((u-anchor)*width,(v-1)*height)
+    c.rotate(1.78);c.scale(.46*low,.5)
+    gun(c,W[p.weapon]?p.weapon:'pistol',color)
+  }
+}
+
+function paintFigure(c,pose,r,p,tick,color){
+  const {image,x,y,w,h,scale,anchor}=pose.frame
+  const height=94*scale,width=height*w/h
+  c.save()
+  if(r){
+    c.translate(r.slide,-r.lift)
+    if(pose.action==='hit'){
+      c.translate(0,-height*.45*Math.cos(r.angle))
+      c.rotate(-r.angle)
+      c.translate(0,height*.45)
+    }else if(r.airborne)c.rotate(-r.angle)
+    else if(!r.landed)c.rotate(r.roll*.46)
+  }
+  c.scale(pose.dir,1)
+  if(p?.alive&&pose.action===pose.view)carryFigure(c,pose,p,tick,color)
+  else c.drawImage(image,x,y,w,h,-width*anchor,-height,width,height)
+  c.restore()
+}
+
+export function drawActor(g,p,t,color='#ff3d7f',local=false,tick=Math.round(t*60)){
   const c=g.ctx,f=costume(p.character)
   c.save()
   c.lineJoin='round';c.lineCap='round'
-  if(!p.alive){downed(g,c,p,f,color,t);c.restore();return}
-
   const cos=Math.cos(p.aim),ay=Math.sin(p.aim)
+  const r=t?reaction(p,tick,0,1):null
+  const pose=shootingPose(p,ay,cos,t,p.alive?1-p.hurt/10:1,null,!g.preview&&g.me!=null,r)
+  if(!p.alive){
+    if(pose)paintFigure(c,pose,r)
+    else downed(g,c,p,f,color,t)
+    c.restore();return
+  }
+
   const face=cos<0?-1:1,ax=Math.abs(cos)
   const speed=Math.hypot(p.vx||0,p.vy||0),m=Math.min(1,speed/205)
   const dash=Math.max(0,Math.min(1,(p.dash||0)/10))
@@ -434,7 +528,7 @@ export function drawActor(g,p,t,color='#ff3d7f',local=false){
   // weapon frame
   const L=Math.hypot(ax*48,ay*35)||1,th=Math.atan2(ay*35,ax*48),k=L/48
   const kick=fire*fire*wp.kick
-  const thr=th-kick*.22
+  const thr=th-kick*.22+lowReady(p,tick)*ax*.44
   const ox=-Math.cos(th)*kick*6,oy=-38-Math.sin(th)*kick*6
   const ct=Math.cos(thr),st=Math.sin(thr)
   const gp=(x,y)=>[ox+ct*x*k-st*y,oy+st*x*k+ct*y]
@@ -452,58 +546,70 @@ export function drawActor(g,p,t,color='#ff3d7f',local=false){
     c.restore()
   }
 
-  if(hurt>0)c.translate(Math.sin(t*95)*2.2*hurt,0)
+  if(!pose&&hurt>0)c.translate(Math.sin(t*95)*2.2*hurt,0)
   const flash=hurt>.35&&((t*30|0)%2===0)?.55*hurt:0
-  c.scale(face,1)
-
-  // body frame helpers
-  const hipY=-40+bob,cl=Math.cos(lean),sl=Math.sin(lean)
-  const bp=(x,y)=>[x*cl-y*sl,hipY+x*sl+y*cl]
-  const backSh=bp(-11*b,-19.5),frontSh=bp(11.5*b,-19)
-  const rearH=gp(wp.rear,6),frontH=gp(wp.front,kind==='pistol'?7:6)
-  const up=ay<-.3
-
-  // legs (back first)
-  leg(c,bp(-5,0),feet[0],f,flash,true)
-  // pelvis
-  c.save();c.translate(0,hipY);c.rotate(lean)
-  poly(c,[-9.5*b,0,9.5*b,0,10*b,8,1,9,-10*b,8],flash?tone(f.pants,flash):f.pants,ink,1.8)
-  c.restore()
-  leg(c,bp(5,0),feet[1],f,flash,false)
-
-  const drawGun=()=>{
-    c.save();c.translate(ox,oy);c.rotate(thr);c.scale(k,1);c.translate(0,4)
-    gun(c,kind,color)
-    // glowing accent rim on the receiver
-    seg(c,14,4.5,34,4.5,rgba(wp.glow,.55),1)
-    if(fire>.55)flashAt(c,kind,color,fire,t)
-    c.restore()
-  }
-  const drawBody=()=>{
-    c.save();c.translate(0,hipY);c.rotate(lean)
-    // hood bunched behind the neck
-    if(f.top==='hood')ell(c,0,-25,11*b,5.5,tone(f.shirt,-.2),ink,1.6)
-    torso(c,f,b,color,flash,local,t,p)
-    rect(c,-3,-29,3,-23,f.skin,ink,1.4)
-    c.restore()
-  }
-  const drawHead=()=>{
-    const hp=bp(1+ax*1.2,-36)
-    headAt(g,c,p,f,hp[0],hp[1]+(fire>.6?-.6:0),38,color,local,lean*.6+ay*.1-hurt*.2)
-  }
-
-  // the trigger hand is the near arm; the far arm reaches the foregrip
-  arm(c,backSh,frontH,f,flash,true,color)
-  if(up){
-    drawGun()
-    drawBody()
-    arm(c,frontSh,rearH,f,flash,false,color)
-    drawHead()
+  if(pose){
+    paintFigure(c,pose,r,p,tick,color)
+    c.scale(face,1)
+    if(fire>.55&&pose.action===pose.view){
+      const frame=pose.frame,h=94*frame.scale,w=h*frame.w/frame.h
+      const [u,v]=frame.muzzle||(pose.view==='aim'?grip(p.character):[.975,.19])
+      c.save();c.translate((u-frame.anchor)*w*face*pose.dir,(v-1)*h);c.rotate(thr);c.translate(-49,4.5)
+      flashAt(c,kind,color,fire,t)
+      c.restore()
+    }
   }else{
-    drawBody()
-    drawHead()
-    drawGun()
-    arm(c,frontSh,rearH,f,flash,false,color)
+    c.scale(face,1)
+
+    // body frame helpers
+    const hipY=-40+bob,cl=Math.cos(lean),sl=Math.sin(lean)
+    const bp=(x,y)=>[x*cl-y*sl,hipY+x*sl+y*cl]
+    const backSh=bp(-11*b,-19.5),frontSh=bp(11.5*b,-19)
+    const rearH=gp(wp.rear,6),frontH=gp(wp.front,kind==='pistol'?7:6)
+    const up=ay<-.3
+
+    // legs (back first)
+    leg(c,bp(-5,0),feet[0],f,flash,true)
+    // pelvis
+    c.save();c.translate(0,hipY);c.rotate(lean)
+    poly(c,[-9.5*b,0,9.5*b,0,10*b,8,1,9,-10*b,8],flash?tone(f.pants,flash):f.pants,ink,1.8)
+    c.restore()
+    leg(c,bp(5,0),feet[1],f,flash,false)
+
+    const drawGun=()=>{
+      c.save();c.translate(ox,oy);c.rotate(thr);c.scale(k,1);c.translate(0,4)
+      gun(c,kind,color)
+      // glowing accent rim on the receiver
+      seg(c,14,4.5,34,4.5,rgba(wp.glow,.55),1)
+      if(fire>.55)flashAt(c,kind,color,fire,t)
+      c.restore()
+    }
+    const drawBody=()=>{
+      c.save();c.translate(0,hipY);c.rotate(lean)
+      // hood bunched behind the neck
+      if(f.top==='hood')ell(c,0,-25,11*b,5.5,tone(f.shirt,-.2),ink,1.6)
+      torso(c,f,b,color,flash,local,t,p)
+      rect(c,-3,-29,3,-23,f.skin,ink,1.4)
+      c.restore()
+    }
+    const drawHead=()=>{
+      const hp=bp(1+ax*1.2,-36)
+      headAt(g,c,p,f,hp[0],hp[1]+(fire>.6?-.6:0),38,color,local,lean*.6+ay*.1-hurt*.2)
+    }
+
+    // the trigger hand is the near arm; the far arm reaches the foregrip
+    arm(c,backSh,frontH,f,flash,true,color)
+    if(up){
+      drawGun()
+      drawBody()
+      arm(c,frontSh,rearH,f,flash,false,color)
+      drawHead()
+    }else{
+      drawBody()
+      drawHead()
+      drawGun()
+      arm(c,frontSh,rearH,f,flash,false,color)
+    }
   }
 
   // ejected casing
@@ -529,11 +635,12 @@ export function drawActor(g,p,t,color='#ff3d7f',local=false){
   }
 
   // impact sparks
-  if(hurt>.2){
+  if(hurt>.2&&t){
     c.save();c.globalCompositeOperation='lighter'
+    if(r)c.translate(r.x,50-r.height)
     for(let i=0;i<5;i++){
       const a=i*1.26+p.index,r=8+(1-hurt)*18
-      seg(c,Math.cos(a)*r*.5,-50+Math.sin(a)*r*.5,Math.cos(a)*r,-50+Math.sin(a)*r,rgba(i%2?'#ffffff':'#ff4d5e',hurt),1.8)
+      seg(c,Math.cos(a)*r*.5,-50+Math.sin(a)*r*.5,Math.cos(a)*r,-50+Math.sin(a)*r,rgba(i%2?'#ffffff':r?.shield?'#64efff':'#ffaf43',hurt),1.8)
     }
     c.restore()
   }

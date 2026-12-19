@@ -1,3 +1,4 @@
+import {pace,lowReady} from './stride.js'
 import {guns} from './simulation.js'
 import {costume} from '../../costumes.js'
 
@@ -95,8 +96,8 @@ function finish(T){
   })
 }
 
-function toolkit(T,material){
-  const cube=new T.BoxGeometry(1,1,1,3,3,3),sphere=new T.SphereGeometry(1,14,10)
+function toolkit(T,material,field=false){
+  const cube=field?new T.BoxGeometry():new T.BoxGeometry(1,1,1,3,3,3),sphere=new T.SphereGeometry(1,14,10)
   const unit=new T.Vector3(),point=new T.Vector3(),norm=new T.Vector3(),tint=new T.Color(),up=new T.Vector3(0,1,0)
   const q=new T.Quaternion(),euler=new T.Euler()
   const cylinders=new Map()
@@ -107,7 +108,7 @@ function toolkit(T,material){
     tint.set(color)
     for(let i=0;i<p.count;i++){
       point.fromBufferAttribute(p,i)
-      if(bevel){
+      if(bevel&&!field){
         norm.set(Math.abs(point.x)>.49?Math.sign(point.x):0,
           Math.abs(point.y)>.49?Math.sign(point.y):0,
           Math.abs(point.z)>.49?Math.sign(point.z):0).normalize()
@@ -133,6 +134,7 @@ function toolkit(T,material){
     geometry(sphere,x,y,z,w,h,d,col,f)
   }
   function tube(a,b,r,col,f=.61,end=r,steps=16){
+    if(field)steps=Math.min(steps,8)
     unit.set(b[0]-a[0],b[1]-a[1],b[2]-a[2])
     const h=unit.length(),id=end/r+':'+steps
     q.setFromUnitVectors(up,unit.normalize())
@@ -238,7 +240,7 @@ function hand(kit,left,z0){
   }
 }
 
-function buildWeapon(T,parent,key,kit){
+function buildWeapon(T,parent,key,kit,field=false){
   const {box,tube,part}=kit
   const config=palettes[key],group=new T.Group()
   parent.add(group)
@@ -262,8 +264,7 @@ function buildWeapon(T,parent,key,kit){
     box(side*(r+.49),-2.48,-2.6,.56,.6,2.25,trim)
     box(side*(r+.52),-2.32,-6.11,.37,.31,2,led,2)
   }
-  hand(kit,false,1.1)
-  part(group)
+  if(!field){hand(kit,false,1.1);part(group)}
   // The slide moves independently of the operator's grip.
   const breech=rear-1.45
   box(0,.56,(breech-19)/2,r*2,5.7,breech+19,gunmetal,.49,.74)
@@ -301,8 +302,8 @@ function buildWeapon(T,parent,key,kit){
     box(side*1.73,3.8,-12,.34,.35,7.98,gunmetal,.6)
     box(side*(r-1.05),3.51,-12,.44,.44,7.45,trim,.58)
   }
-  const slide=part(group)
-  const digits=digitalReadout(T,slide,config,breech+1.52,.68,min(5.75,r*2-2.13))
+  const slide=field?null:part(group)
+  const digits=field?null:digitalReadout(T,slide,config,breech+1.52,.68,min(5.75,r*2-2.13))
 
   // Each pickup has a different upper silhouette and unique optic.
   if(pistol){
@@ -378,6 +379,28 @@ function buildWeapon(T,parent,key,kit){
       }
     }
   }
+  if(field){
+    // Shoulder stock and magazine are hidden behind the first-person camera.
+    if(!pistol){
+      box(0,-1,12,5,5,16,gunmetal)
+      box(0,-2,18,6,8,11,paint)
+      box(0,-2,23,6.6,10,2,rubber)
+      box(0,-10,-11,4.4,13,6.5,ink,.32,.3,.16)
+      box(0,-15,-12,5,2,7,trim)
+    }
+    const mesh=part(group),geo=mesh.geometry
+    const data=geo.attributes.finish.array,colors=[]
+    for(let i=0;i<data.length;i+=4){
+      const gain=data[i+3]>1.1?3:1
+      colors.push(data[i]*gain,data[i+1]*gain,data[i+2]*gain)
+    }
+    geo.deleteAttribute('finish')
+    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+    const scale=pistol?.0115:.0133
+    geo.rotateY(-PI/2).scale(scale,scale,scale).translate(0,.099,0)
+    mesh.userData={muzzle:length*scale,support:pistol?.075:-grip*scale}
+    return mesh
+  }
   part(group)
   hand(kit,true,grip)
   if(!pistol)for(let i=0;i<7;i++)box(0,-3.4,grip+7-i*2,r*2+.49,3.2,1.32,ink,.37)
@@ -389,7 +412,7 @@ function buildWeapon(T,parent,key,kit){
 }
 
 // The large flash is additive with a sharp core, leaving the target visible.
-function flare(T,root){
+export function flare(T,root){
   const {ctx:c,tex}=canvas(T,256,256)
   c.translate(128,128)
   const grad=c.createRadialGradient(0,0,0,0,0,127)
@@ -446,15 +469,18 @@ export function createArsenal(T,camera){
     const age=p.cool&&p.cool<=gun.delay?gun.delay-p.cool:100,shot=p.fire?6-p.fire:age
     const power=palettes[key][5]
     const rise=power*max(0,1-shot/11)**2*(shot<2?.62+.19*shot:1)
-    const step=(p.walk||0)*.043,speed=min(1,Math.hypot(p.vx||0,p.vy||0)/200)
-    const bob=reduced?0:sin(step)*speed,drop=reduced?0:max(0,1-(t-swap)*4)*(swap?1:0)+(p.dash||0)/11
+    const step=(p.walk||0)*2*PI/pace(p),speed=min(1,Math.hypot(p.vx||0,p.vy||0)/200)
+    const toss=reduced?0:sin(PI*min(1,(45-(p.throwCd||0))/18))
+    const sprint=reduced?0:max(0,((p.sprint||0)-18)/18)
+    const bob=reduced?0:sin(step)*speed,drop=reduced?0:max(0,1-(t-swap)*4)*(swap?1:0)+(p.dash||0)/11+toss*1.24+.44*sprint
     const kick=reduced?.17*rise:rise
     const breath=reduced?0:sin(t*2.52)
+    const low=reduced?0:lowReady(p,Math.round(t*60))*(1-turn)
     const small=key==='pistol'
-    root.position.set(.184+.009*bob-.065*turn,-.159+.003*breath+.005*bob*bob-.069*drop+.026*turn+.012*kick,-.472+.032*kick-.049*turn-(small?0:.022))
-    root.rotation.set(.094+.002*breath+.078*kick+.16*turn-.11*drop,.21-.24*turn+.09*drop+.012*bob,-.039+.022*bob+.54*turn-.18*drop-.026*kick,'YXZ')
+    root.position.set(.184-.033*low+.009*bob-.065*turn,-.159-.034*low+.003*breath+.005*bob*bob-.069*drop+.026*turn+.012*kick,-.472+.032*kick-.049*turn-(small?0:.022))
+    root.rotation.set(.094-.21*low+.002*breath+.078*kick+.16*turn-.11*drop,.21+.17*low-.24*turn+.09*drop+.012*bob,-.039-.21*low+.022*bob+.54*turn-.18*drop-.026*kick,'YXZ')
     model.slide.position.z=rise*(small?2.3:1.47)+seat*2.4
-    model.handguard.position.set(.5*reload,-10*reload,8*reload+seat*2.5+(key==='scatter'?sin(min(1,age/23)*PI)**2*4:0))
+    model.handguard.position.set(.5*reload-19*toss,-10*reload+15*toss,8*reload-8*toss+seat*2.5+(key==='scatter'?sin(min(1,age/23)*PI)**2*4:0))
     model.digits(p.ammo??gun.mag,gun.mag)
     const shell=model.shell
     shell.visible=!reduced&&age>0&&age<13
@@ -486,4 +512,11 @@ export function createArsenal(T,camera){
       smoke.material.opacity=.37*(1-dt/.36)*min(1,power)
     }
   }
+}
+
+// One shared mesh per model for every pickup and opponent, without the
+// camera hands, animated readout or separate draw calls for the slide.
+export function fieldWeapon(T,key){
+  const material=new T.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.44})
+  return buildWeapon(T,new T.Group(),key,toolkit(T,material,true),true)
 }

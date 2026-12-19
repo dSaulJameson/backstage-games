@@ -1,9 +1,11 @@
+import {loadPaint,getPaint} from '../paint.js'
 import {art} from '../art.js'
 import {drawFighterPreview,loadPortrait,paintFighter,paintEffect,fighterLook,powerUp,speedLines} from '../arena.js'
 import {drawStage,stageImage} from '../stages.js'
 import {tracks} from '../tracks.js'
 import {arcadeTrack} from './soundtrack.js'
 import {createRoyaleAudio} from './royale/audio.js'
+import {ringSound} from './ring/index.js'
 import {createMotor} from './kart/motor.js'
 import {createEffects} from '../sfx.js'
 import {Session,CPU} from './session.js'
@@ -39,8 +41,9 @@ export function preloadPoses(roster){
   for(const id of [...sheets.keys()].reverse()){
     if(!wanted.has(id)&&capacity--<=0)sheets.delete(id)
   }
-  return Promise.all(roster.map(f=>{
-    if(!sheets.has(f.id)){
+  return Promise.all(roster.map(async f=>{
+    if(await loadPaint(f.id)){sheets.set(f.id,null);return}
+    if(!sheets.get(f.id)){
       const image=new Image()
       image.src=art('/poses/'+f.id+'.webp')
       sheets.set(f.id,image)
@@ -72,6 +75,15 @@ function head(ctx,id,x,y,h,dir=1){
   return true
 }
 function body(ctx,id,x,y,h,dir=1,action='idle',progress=0,time=0){
+  const pose=getPaint(id,action,progress,time)
+  if(pose){
+    const height=h*pose.scale,width=height*pose.w/pose.h
+    ctx.save()
+    ctx.translate(x,y);ctx.scale(dir<0?-1:1,1)
+    ctx.drawImage(pose.image,pose.x,pose.y,pose.w,pose.h,-width*pose.anchor,-height,width,height)
+    ctx.restore()
+    return true
+  }
   const sheet=sheets.get(id)
   if(sheet?.complete&&sheet.naturalWidth){
     const d=sheet.naturalWidth/4
@@ -121,7 +133,7 @@ export function graphics(canvas,roster){
   }
   function performer(c,id,...args){
     requestFace(id)
-    if(!sheets.has(id)&&byId.has(id))preloadPoses([byId.get(id)])
+    if(!sheets.get(id)&&!getPaint(id)&&byId.has(id))preloadPoses([byId.get(id)])
     return body(c,id,...args)
   }
   return {ctx,roster,portrait:id=>faces.get(id)?.image,head:cameo,body:performer,bust,time:0,paintFighter,paintEffect,fighterLook,powerUp,speedLines,drawStage}
@@ -129,19 +141,26 @@ export function graphics(canvas,roster){
 export function draw(g,run,dt){
   g.ctx.save()
   try{
+    g.intro=run.intro
     g.time=run.ticks/60
     if(motor&&run.game.id==='kart'&&g.me!=null)motor.update(run.state.players[g.me])
     run.game.draw(g,run.state,dt)
   }finally{g.ctx.restore()}
 }
 export function previewFighters(game,roster,index){
+  if(game.id==='wrestling'){
+    const main=['zac-amico','luis-j-gomez'].map(id=>roster.find(f=>f.id===id))
+    if(main.every(Boolean))return main
+  }
   return Array.from({length:game.maxPlayers},(_,i)=>roster[(index*7+i*5)%roster.length])
+}
+export function previewRoyale(roster,index,cast=previewFighters(catalog.get('royale'),roster,index),course){
+  const seats=cast.map(f=>({character:f.id,skill:.62,isBot:true}))
+  return new Session(catalog,roster,{id:'royale',seed:index+112,seats,course}).state.players
 }
 export function previewCast(game,roster,index,cast=previewFighters(game,roster,index),course){
   if(game.id==='royale'){
-    const seats=cast.map(f=>({character:f.id,skill:.62,isBot:true}))
-    const run=new Session(catalog,roster,{id:game.id,seed:index+112,seats,course})
-    const players=new Set(run.state.players.map(p=>p.character))
+    const players=new Set(previewRoyale(roster,index,cast,course).map(p=>p.character))
     return roster.filter(f=>players.has(f.id))
   }
   if(game.id==='hotdogs')return [...new Set([...cast,roster[0]])]
@@ -163,13 +182,13 @@ export function still(game,roster,index,course,cast=previewFighters(game,roster,
   const run=new Session(catalog,roster,{id:game.id,seed:index+112,seats,course})
   run.intro=0
   const input=seats.map(()=>CPU)
-  for(let i=0;i<(game.id==='royale'?0:featured?92:41)&&!run.done;i++)run.advance(input)
+  for(let i=0;i<(game.id==='royale'?0:game.id==='wrestling'?32:featured?92:41)&&!run.done;i++)run.advance(input)
   const g=graphics(canvas,roster)
   g.preview=preview
   draw(g,run,0)
   return canvas
 }
-let ac,effects,motor,royaleAudio,enabled=false
+let ac,effects,motor,royaleAudio,arenaAudio,enabled=false
 const bed=new Audio()
 let currentTrack
 // Use the measured audio boundaries so encoder padding and quiet tails don't
@@ -188,8 +207,46 @@ export function audioToggle(run){
   if(enabled)tone(512,.13)
   return enabled
 }
+// Only fetch voices for KOs credited to this player. Decode on the
+// unlocked game context so mobile playback needs no additional gesture.
+let voiceRun,voice,queue=Promise.resolve(),controller
+function clearVoices(){
+  controller?.abort()
+  voice?.stop()
+  controller=voiceRun=voice=null
+  queue=Promise.resolve()
+}
+function announce(run,character){
+  if(voiceRun!==run){
+    clearVoices()
+    controller=new AbortController()
+    voiceRun=run
+  }
+  const {signal}=controller
+  // Royale uses complete elimination reports, separate from the upbeat
+  // fighter introductions. Leave time for a double KO without overlapping.
+  const deadline=ac.currentTime+4
+  queue=queue.then(async()=>{
+    if(signal.aborted||ac.currentTime>deadline)return
+    const response=await fetch('/announcer/royale/'+encodeURIComponent(character)+'.mp3',{signal})
+    if(!response.ok)return
+    const buffer=await ac.decodeAudioData(await response.arrayBuffer())
+    if(signal.aborted||ac.currentTime>deadline)return
+    const source=voice=ac.createBufferSource()
+    source.buffer=buffer
+    const level=ac.createGain()
+    level.gain.value=.85
+    source.connect(level).connect(ac.destination)
+    return new Promise(resolve=>{
+      source.onended=()=>{if(voice===source)voice=null;resolve()}
+      source.start()
+    })
+  }).catch(()=>{}) // A missing recording still has its on-screen callout.
+}
 export function music(run){
+  if(!enabled||voiceRun!==run)clearVoices()
   const id=enabled && arcadeTrack(run)
+  if(arenaAudio&&(!enabled||run?.game.id!=='wrestling')){arenaAudio.stop();arenaAudio=null}
   if(royaleAudio&&(!enabled||run?.game.id!=='royale'||run.done)){
     royaleAudio.stop();royaleAudio=null
   }
@@ -218,7 +275,13 @@ function tone(freq,duration,slide=1,kind='sine',vol=.1){
 }
 export function playEvents(events,run,me){
   if(!enabled)return
-  if(run?.game.id==='royale'&&!run.done&&events.length){
+  if(run?.game.id==='wrestling'&&events.length){
+    arenaAudio??=ringSound(ac)
+    if(arenaAudio){arenaAudio.play(events);return}
+  }
+  if(run?.game.id==='royale'&&events.length){
+    for(const e of events)if(e.type==='down'&&e.by===me&&me>=0)announce(run,e.character)
+    if(run.done)return
     royaleAudio??=createRoyaleAudio(ac)
     royaleAudio.play(events,run.state.players[me],me)
     return

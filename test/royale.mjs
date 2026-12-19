@@ -6,8 +6,44 @@ import {catalog} from '../public/arcade/catalog.js'
 import {CPU,Session} from '../public/arcade/session.js'
 import {arcadeTrack} from '../public/arcade/soundtrack.js'
 import {cityMap,clubs,courses,inside,radius,ray,walk} from '../public/arcade/royale/map.js'
-import {isLook,lookWord,stickWord} from '../public/arcade/royale/look.js'
-import {guns} from '../public/arcade/royale/simulation.js'
+import {isLook,lookWord,stickWord,THROW} from '../public/arcade/royale/look.js'
+import {guns,grenadeFuse,grenadeRefill} from '../public/arcade/royale/simulation.js'
+import {hud} from '../public/arcade/royale/view.js'
+import {reaction,hinge,landingTick} from '../public/arcade/royale/reaction.js'
+import {locomotion,lowReady,stepPose} from '../public/arcade/royale/stride.js'
+
+test('Royale plants a shoe against the street and settles when movement is blocked',()=>{
+  const p={x:0,y:0,walk:0,vx:150,vy:0,character:'zac-amico',alive:true}
+  const start=locomotion(p,10)
+  const first=stepPose(start,0,1,0)
+  p.x=p.walk=5
+  const next=locomotion(p,12,start)
+  const plant=stepPose(next,0,1,0)
+  assert.ok(first.planted&&plant.planted)
+  assert.ok(Math.abs(first.x-(p.x+plant.x))<.001)
+  assert.ok(stepPose(next,1,1,0).lift>0)
+  assert.equal(locomotion(p,12,next),next)
+  const wall=locomotion(p,19,next)
+  assert.equal(wall.amount,0)
+  assert.equal(wall.phase,next.phase)
+  const wheels=locomotion({...p,character:'luis-j-gomez'},12)
+  assert.ok(wheels.skate&&wheels.stride>next.stride)
+  assert.ok(stepPose(wheels,0,0,1).x<0)
+})
+
+test('Royale raises a carried weapon immediately, holds between shots and eases down',()=>{
+  const p={vx:175,vy:0,fire:0}
+  assert.equal(lowReady(p,1),1)
+  p.fire=6
+  assert.equal(lowReady(p,10),0)
+  p.lastShot=10
+  p.fire=0
+  assert.equal(lowReady(p,42),0)
+  assert.ok(lowReady(p,50)>0&&lowReady(p,50)<1)
+  assert.equal(lowReady(p,59),1)
+  p.vx=0
+  assert.ok(lowReady(p,60)>.8)
+})
 
 const roster=JSON.parse(readFileSync(new URL('../roster.json',import.meta.url)))
 function make(course='city',n=4,seed=9621){
@@ -53,6 +89,81 @@ function lane(course='strip'){
   }
   return run
 }
+
+test('a carried pistol fires on the input tick, including after a full reset',()=>{
+  const run=lane(),s=run.state,p=s.players[0]
+  for(let i=0;i<2;i++){
+    assert.ok(lowReady(p,s.tick)>.8)
+    const before=p.ammo
+    run.advance([shot(0),0,0,0])
+    assert.equal(p.ammo,before-1)
+    assert.equal(p.lastShot,s.tick)
+    assert.equal(lowReady(p,s.tick),0)
+    for(let j=0;j<55;j++)run.advance([0,0,0,0])
+  }
+})
+
+// Record visible words and portraits without requiring a canvas in Node.
+function readHud(s,me,focus=me){
+  const words=[],heads=[]
+  const ctx=new Proxy({globalAlpha:1,fillText:text=>words.push(text)},{
+    get:(obj,key)=>obj[key]??(()=>{})
+  })
+  hud({ctx,roster,head:(_,id)=>heads.push(id),aimOrigin:{x:640,y:360}},s,focus,me)
+  return {words,heads}
+}
+
+test('a double pulse KO announces both victims only to the credited player, independently of global feed traffic',()=>{
+  const run=lane(),s=run.state,[observer,a,b,killer]=s.players
+  a.hp=b.hp=25
+  killer.charge=100
+  const downs=run.advance([0,0,0,64]).filter(e=>e.type==='down')
+  assert.deepEqual(downs.map(e=>[e.by,e.index,e.character]),
+    [a,b].map(q=>[killer.index,q.index,q.character]))
+  assert.equal(killer.kills,2)
+  assert.deepEqual(s.feed.map(e=>[e.from,e.to]),[[killer.name,b.name],[killer.name,a.name]])
+  s.feed=[]
+  const {words,heads}=readHud(s,killer)
+  assert.ok(words.includes('YOU ELIMINATED'))
+  for(const q of [a,b])assert.ok(words.includes(roster[q.index].name.toUpperCase()))
+  assert.ok(heads.includes(a.character))
+  assert.ok(!readHud(s,observer).words.includes('YOU ELIMINATED'))
+  assert.ok(!readHud(s,a,killer).words.includes('YOU ELIMINATED'))
+  s.tick+=150
+  assert.ok(!readHud(s,killer).words.includes('YOU ELIMINATED'))
+})
+
+test('simultaneous gun KOs keep the victim and shooter paired, including seat zero',()=>{
+  const run=lane(),s=run.state,[a,b,c,d]=s.players
+  b.hp=c.hp=1
+  const events=run.advance([shot(0),0,0,shot(128)])
+  for(let i=0;i<6;i++)events.push(...run.advance([0,0,0,0]))
+  const downs=events.filter(e=>e.type==='down')
+  assert.equal(downs.length,2)
+  for(const [killer,victim,other] of [[a,b,c],[d,c,b]]){
+    const down=downs.find(e=>e.by===killer.index)
+    assert.equal(down.character,victim.character)
+    const {heads}=readHud(s,killer)
+    assert.ok(heads.includes(victim.character))
+    assert.ok(!heads.includes(other.character))
+  }
+})
+
+test('storm deaths are uncredited even after a player hit',()=>{
+  const run=lane(),s=run.state,[p,q]=s.players
+  q.hp=guns.pistol.damage+1
+  run.advance([shot(0),0,0,0])
+  for(let i=0;i<6;i++)run.advance([0,0,0,0])
+  assert.equal(q.hp,1)
+  s.tick=s.limit-21
+  const down=run.advance([0,0,0,0]).find(e=>e.type==='down')
+  assert.equal(down.by,-1)
+  assert.equal(down.character,q.character)
+  assert.equal(q.killer,-1)
+  assert.equal(p.kills,0)
+  assert.equal(s.feed[0].from,'The storm')
+  assert.ok(!readHud(s,p).words.includes('YOU ELIMINATED'))
+})
 
 test('swept shots stop at the nearest wall, including on the first frame, and dash slides along cover',()=>{
   const run=lane(),s=run.state,[p,q]=s.players
@@ -108,6 +219,47 @@ test('duos ignore teammates, hit the first enemy and absorb damage with armor be
   assert.equal(far.hp,far.maxHp)
 })
 
+test('shot reaction follows the projectile, keeps feet planted and releases at 16 ticks',()=>{
+  const run=lane(),[p,q]=run.state.players
+  run.advance([shot(0),0,0,0])
+  for(let i=0;i<6;i++)run.advance([0,0,0,0])
+  const {tick,dx,power}=q.impact
+  assert.ok(dx>.99)
+  assert.equal(power,guns.pistol.damage)
+  p.aim=Math.PI
+  const r=reaction(q,tick+2,0,1)
+  assert.ok(r.roll>0)
+  assert.ok(reaction(q,tick+2,0,-1).roll<0)
+  assert.ok(reaction(q,tick+2,1,0).pitch>0)
+  const foot={x:12,y:0,z:0}
+  assert.deepEqual(hinge(foot,r),{x:12,y:0,z:0})
+  assert.equal(reaction(q,tick+16,0,1),null)
+  const shielded=reaction({...q,impact:{...q.impact,armor:power}},tick+2,0,1)
+  assert.ok(shielded.shield&&shielded.roll<r.roll)
+})
+
+test('scatter pellets share an impulse and only a knockout starts the tumble',()=>{
+  const run=lane(),[p,q]=run.state.players
+  p.weapon='scatter'
+  q.x=p.x+78
+  run.advance([shot(0),0,0,0])
+  const first=q.impact
+  for(let i=0;i<6;i++)run.advance([0,0,0,0])
+  assert.equal(first.tick,q.impact.tick)
+  assert.ok(first.power<q.impact.power)
+  assert.equal(q.impact.power,5*guns.scatter.damage)
+  assert.equal(q.hp,q.maxHp-q.impact.power)
+  const tick=q.impact.tick
+  assert.equal(reaction(q,tick+9,0,1).angle,0)
+  const victim={...q,alive:false,out:tick}
+  const falling=reaction(victim,tick+10,0,1)
+  assert.ok(falling.slide>0&&falling.angle<0&&!falling.landed)
+  const air=reaction(victim,tick+landingTick-3,0,1)
+  assert.ok(air.airborne&&air.lift>0&&!air.landed)
+  assert.equal(reaction(victim,tick+landingTick,0,1).landed,true)
+  assert.equal(reaction(victim,tick+landingTick+10,0,1).lift,0)
+})
+
 test('loot is consumed once, healing is capped, and swapping weapons interrupts reload',()=>{
   const run=lane(),s=run.state,[p]=s.players
   const input=[0,0,0,0]
@@ -144,8 +296,10 @@ test('a duo can win with a fallen partner and an unseated bot can win solo',()=>
   a.alive=c.alive=false;a.out=c.out=0
   b.charge=100
   d.hp=20
-  duo.advance([0,64,0,0])
+  const finalKO=duo.advance([0,64,0,0]).find(e=>e.type==='down')
   assert.ok(duo.done)
+  assert.equal(finalKO.by,b.index)
+  assert.equal(finalKO.character,d.character)
   assert.deepEqual(duo.state.winners,[1,0])
   assert.equal(duo.state.champion,b.character)
   assert.equal(arcadeTrack(duo),'team')
@@ -288,4 +442,103 @@ test('a remote peer replays accepted inputs and CPU handover through the server 
   assert.deepEqual(b.msg,{type:'finish',ranking:copy.state.ranking})
   server.leave(b)
   assert.equal(server.rooms.size,0)
+})
+
+test('full speed ramps up equally on foot and skates, and shooting cancels sprint',()=>{
+  const run=lane(),[jay,luis]=run.state.players
+  for(let i=0;i<36;i++)run.advance([8,8,0,0])
+  assert.equal(jay.vy,300)
+  assert.equal(luis.vy,jay.vy)
+  run.advance([8|16,0,0,0])
+  assert.equal(jay.vy,182)
+  assert.equal(luis.vy,0)
+  run.advance([8,8,0,0])
+  assert.equal(luis.vy,225)
+})
+
+test('grenades fuse once, reward a direct hit and spare teammates and throwers',()=>{
+  const run=lane('pairs'),s=run.state,[p,mate,target,far]=s.players
+  mate.x=460
+  target.x=520
+  target.hp=50
+  far.x=850
+  const press=THROW+lookWord(0,0)
+  const step=()=>run.advance([press,0,0,0])
+  assert.equal(step().filter(e=>e.type==='throw').length,1)
+  for(let i=1;i<grenadeFuse-1;i++)step()
+  assert.equal(target.hp,50)
+  assert.equal(s.grenades.length,1)
+  assert.equal(p.frags,1)
+  const events=step()
+  assert.equal(events.filter(e=>e.type==='blast').length,1)
+  assert.equal(s.grenades.length,0)
+  assert.equal(target.killer,p.index)
+  assert.equal(p.kills,1)
+  assert.equal(mate.hp,200)
+  assert.equal(p.hp,200)
+  assert.equal(far.hp,200)
+  for(let i=grenadeFuse;i<=grenadeRefill;i++)step()
+  assert.equal(p.frags,2)
+})
+
+test('a building stops a throw and shields the player behind it, low cover can be cleared',()=>{
+  for(const kind of ['shop','barrier']){
+    const run=lane(),s=run.state,[p,behind,far,near]=s.players
+    s.map.blocks=[{x:349,y:125,w:56,h:300,kind}]
+    behind.x=kind==='shop'?431:490
+    near.x=303
+    far.x=800
+    for(let t=0;t<grenadeFuse;t++)run.advance([t?0:THROW+lookWord(0,0),0,0,0])
+    assert.equal(p.hp,200)
+    assert.equal(behind.hp<200,kind==='barrier')
+    assert.equal(near.hp<200,kind==='shop')
+  }
+})
+
+test('throw tap with analogue movement survives release and never overlaps CPU or board selection',()=>{
+  const {a,server,run,input}=room('royale')
+  while(run.intro)server.tick()
+  const tap=THROW+stickWord(1,.15,false,.2,-.95)
+  input(tap);input(lookWord(2,0));server.tick()
+  assert.equal(a.frame[0],tap)
+  assert.equal(run.state.players[0].frags,1)
+  assert.equal(run.state.grenades.filter(g=>g.owner===0).length,1)
+  for(const invalid of [THROW+CPU,2**32,THROW+129,-1]){
+    input(0);input(invalid);server.tick()
+    assert.equal(a.frame[0],0)
+  }
+  const other=room('wrestling')
+  other.input(tap);other.server.tick()
+  assert.equal(other.a.frame[0],0)
+})
+
+test('a short toss can settle on a crate, and a timed dash evades a blast',()=>{
+  const run=lane(),s=run.state,[p,dodging,hit]=s.players
+  s.map.blocks=[{x:257,y:234,w:114,h:92,kind:'crate'}]
+  dodging.x=396;hit.x=324;hit.y=365
+  run.advance([THROW+lookWord(0,-1),0,0,0])
+  while(s.tick<grenadeFuse-1)run.advance([0,0,0,0])
+  const [bomb]=s.grenades
+  assert.equal(bomb.height,68)
+  assert.ok(bomb.resting&&bomb.x>257&&bomb.x<371)
+  run.advance([0,32,0,0])
+  assert.equal(p.hp,200)
+  assert.equal(dodging.hp,200)
+  assert.ok(hit.hp<200)
+})
+
+test('two throws respect the cooldown and restore one charge at a time',()=>{
+  const run=lane(),p=run.state.players[0]
+  const press=()=>run.advance([THROW+lookWord(0,0),0,0,0])
+  const until=t=>{while(run.state.tick<t&&!run.done)run.advance([0,0,0,0])}
+  press();until(10);press()
+  assert.equal(p.frags,1)
+  until(45);press()
+  assert.equal(p.frags,0)
+  until(105);press()
+  assert.equal(p.frags,0)
+  until(grenadeRefill+1)
+  assert.equal(p.frags,1)
+  until(grenadeRefill*2+1)
+  assert.equal(p.frags,2)
 })

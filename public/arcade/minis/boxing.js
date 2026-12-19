@@ -697,7 +697,7 @@ function drawFighter(g, s, p, labels) {
   }
   const fx = Math.cos(p.face), fy = Math.sin(p.face) * K, flip = fx < 0;
   const wob = p.wobble > 60 ? Math.sin(s.t * 10) * Math.min(0.12, p.wobble / 900) : 0;
-  const pose = p.state === 'fall' || p.stun > 0.05 ? 'hit' : p.blocking ? 'block' : p.jabT > 0 || p.lunge > 0 ? 'punch' : p.moving ? (Math.floor(s.t * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
+  const pose = p.state === 'fall' || p.stun > 0.05 ? 'hit' : p.blocking ? 'block' : p.jabT > 0 || p.lunge > 0 || p.wind > 0 ? 'punch' : p.moving ? 'run' : 'idle';
   ctx.globalAlpha = alpha;
   if (p.flash > 0) {
     ctx.globalAlpha = alpha * 0.5;
@@ -705,24 +705,41 @@ function drawFighter(g, s, p, labels) {
     ctx.globalAlpha = alpha;
   }
   const behind = fy < -0.3;
-  const hand = y - 40 * scale;
-  const reach = p.jabT > 0 ? Math.sin((1 - p.jabT / 0.17) * Math.PI) * 38 : p.lunge > 0 ? 44 : 0;
-  const mittens = () => {
-    if (p.state === 'fall') return;
+  const progress = p.wind > 0 ? .11 : 1 - Math.max(p.jabT / .17, p.lunge / .16);
+  const hand = y - 57 * scale;
+  // Only project the power glove during a strike. An extra pair drawn
+  // constantly on top of the painted hands used to float outside the guard.
+  const power = () => {
+    if (p.state !== 'fight' || pose === 'hit') return;
     if (p.blocking) {
-      drawMitten(g, x + fx * 18 - 12, hand - 14, p.face, 1.1, team);
-      drawMitten(g, x + fx * 18 + 12, hand - 9, p.face, 1.1, team);
+      ctx.save();
+      ctx.translate(x,hand+fy*22);
+      ctx.scale(flip?-1:1,1);
+      ctx.strokeStyle = team.light;
+      ctx.fillStyle=team.color+'65';
+      ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(3,4,34,-1.08,1.08);ctx.fill();ctx.stroke();
+      ctx.restore();
       return;
     }
-    const side = flip ? -1 : 1;
-    // Rear mitten pulls back while winding up.
-    const back = p.wind > 0 ? 18 + p.wind * 10 : 0, shake = p.wind > 0.6 ? Math.sin(s.t * 60) * 2 : 0;
-    drawMitten(g, x - side * 24 - fx * back + shake, hand + 4 - fy * back, p.face, 1.05 + p.wind * 0.3, team, p.wind);
-    drawMitten(g, x + side * 20 + fx * reach, hand - 2 + fy * reach, p.face, p.lunge > 0 ? 1.45 : 1.15, team);
+    if(p.wind>0){
+      glow(ctx,x-fx*25,hand+4,16+p.wind*25,'#ffb932ca');
+      return;
+    }
+    if (pose!=='punch'||progress>.76) return;
+    const thrust=Math.sin(Math.max(0,progress)*Math.PI/.76);
+    const reach=21+(p.lunge>0?48:32)*thrust;
+    const dx=fx*reach,dy=fy*reach;
+    ctx.save();
+    ctx.lineCap='round';
+    ctx.lineWidth=10;ctx.strokeStyle=team.light+'99';
+    ctx.beginPath();ctx.moveTo(x+dx*.42,hand+dy*.42);ctx.lineTo(x+dx,hand+dy);ctx.stroke();
+    drawMitten(g,x+dx,hand+dy,p.face,.58+thrust*(p.lunge>0?.84:.49),team,p.lunge>0?p.lungePower:0);
+    ctx.restore();
   };
-  if (behind) mittens();
-  g.character(x, y, p.character, p.team, { scale, pose, flip, progress: 1 - Math.max(p.jabT / 0.17, p.lunge / 0.16), tilt: tilt + wob });
-  if (!behind) mittens();
+  if (behind) power();
+  g.character(x, y, p.character, p.team, { scale, pose, flip, progress, tilt: tilt + wob });
+  if (!behind) power();
   ctx.globalAlpha = 1;
   if (p.state === 'fight' || p.state === 'drop') {
     let tagY = y - 128;

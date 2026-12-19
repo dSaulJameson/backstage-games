@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {chromium} from 'playwright-core'
 import {createGameServer} from '../server.mjs'
 import {catalog} from '../public/arcade/catalog.js'
-import {isLook} from '../public/arcade/royale/look.js'
+import {isLook,THROW} from '../public/arcade/royale/look.js'
 import {CPU,Session} from '../public/arcade/session.js'
 
 const roster=JSON.parse(readFileSync('roster.json'))
@@ -83,6 +83,25 @@ try{
   const auto=await frame(host,start,0,assisted,'auto fire')
   await p.keyboard.up('Space')
   await frame(host,auto+1,0,released,'release')
+  const beforeThrow=host.frames.length
+  await p.keyboard.press('KeyG')
+  const keyboardThrow=await frame(host,beforeThrow,0,m=>!!(m&THROW),'grenade key')
+  await frame(host,keyboardThrow+1,0,released,'throw release')
+  const beforePad=host.frames.length
+  await p.evaluate(()=>{
+    const controller={axes:[.42,0,0,0],buttons:[{},{},{},{pressed:false}]}
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[controller]})
+  })
+  const analog=(m,speed)=>!!(m&(1<<30))&&((m>>8)&3)===speed
+  const walk=await frame(host,beforePad,0,m=>analog(m,1),'partial controller tilt')
+  await p.evaluate(()=>{
+    const pad=navigator.getGamepads()[0]
+    pad.axes[0]=1
+    pad.buttons[3].pressed=true
+  })
+  const runThrow=await frame(host,walk+1,0,m=>analog(m,3)&&!!(m&THROW),'controller sprint and throw')
+  await p.evaluate(()=>{delete navigator.getGamepads})
+  await frame(host,runThrow+1,0,m=>released(m)&&!(m&(1<<30)),'controller neutral')
   await p.click('#exit')
   await p.waitForSelector('#library')
 
@@ -163,13 +182,28 @@ try{
     await capture(guest,viewport.width>500?'landscape':'touch')
   }
   await capture(host,'desktop')
+  // Two software renderers taking screenshots can outlast a round. Test
+  // grenades and handover in a fresh match, while the server still emits ticks.
+  await p.click('#reset')
+  await Promise.all([p,phone].map(page=>page.waitForSelector('#roomCode')))
+  const prior=host.config
+  await p.click('#action')
+  await Promise.all([p,phone].map(page=>page.waitForSelector('#monitor[data-gameplay=royale]')))
+  assert.notEqual(host.config,prior)
+  assert.equal(host.config.seats[1].isBot,false)
+  const connected=await frame(host,0,1,m=>m!==CPU,'connected guest')
+  await phone.waitForSelector('#overlay',{state:'hidden'})
+  const beforeTap=guest.frames.length
+  await phone.tap('#touch [data-mask="2147483648"]')
+  const thrown=await frame(guest,beforeTap,1,m=>!!(m&THROW),'touch grenade')
+  await frame(host,thrown,1,m=>!!(m&THROW),'peer grenade')
   await phone.tap('#exit')
   await phone.waitForSelector('#library')
-  await frame(host,last+1,1,m=>m===CPU,'CPU takeover')
+  await frame(host,connected+1,1,m=>m===CPU,'CPU takeover')
   await p.click('#exit')
   await p.waitForSelector('#library')
   assert.deepEqual(errors,[])
-  console.log('Royale OK: quick solo, private duos, synced pointer drag, tap, twin sticks in both orientations and auto fire, CPU handover and exits')
+  console.log('Royale OK: quick solo, private duos, synced pointer drag, tap, twin sticks in both orientations, auto fire, gamepad tilt, keyboard, gamepad and touch throws, CPU handover and exits')
 }finally{
   await browser?.close()
   for(const client of sockets.clients)client.terminate()

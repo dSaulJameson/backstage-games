@@ -10,7 +10,7 @@ const kit={
 }
 function render(ac,id){
   const gun=Object.hasOwn(kit,id)?kit[id]:null
-  const length=gun?gun[0]+.14:({dash:.23,wall:.19,hit:.15,pickup:.32,down:.61,pulse:.63,zone:.58})[id]
+  const length=gun?gun[0]+.14:({dash:.23,wall:.19,hit:.15,pickup:.32,down:.61,pulse:.63,zone:.58,throw:.32,fuse:.115,blast:1.07})[id]
   const buffer=ac.createBuffer(1,Math.ceil(hz*length),hz)
   const data=buffer.getChannelData(0)
   let seed=73
@@ -70,6 +70,19 @@ function render(ac,id){
     layer(.062,.53,220,32,1)
     air(.073,.54,7100,180,.89,.012)
     for(const [i,f] of [440,660,880,1320].entries())layer(.064+i*.023,.46,f,f*1.41,.22)
+  }else if(id==='throw'){
+    air(0,.082,8800,1400,.67)
+    layer(.018,.083,1530,960,.29)
+    air(.04,.28,2300,270,.75,.062)
+  }else if(id==='fuse'){
+    layer(0,.11,1150,1440,.62,.003)
+    layer(0,.08,2300,2880,.21,.002)
+  }else if(id==='blast'){
+    air(0,.13,10900,280,.98)
+    layer(.006,.46,154,26,1.25)
+    air(.018,.91,3100,68,1.29)
+    layer(.056,.81,69,23,.58,.04)
+    for(let i=0;i<6;i++)air(.12+.047*i,.26,5200-i*470,180,.24)
   }else if(id==='zone'){
     // Two descending minor seconds identify the closing zone over the music.
     for(const delay of [0,.27]){
@@ -81,8 +94,8 @@ function render(ac,id){
   return buffer
 }
 
-const levels={gun:1,wall:.32,hit:.46,down:.65,dash:.39,pulse:.59,pickup:.39,zone:.37}
-const delay={gun:.036,wall:.055,hit:.044,down:.12,dash:.085,pulse:.12,pickup:.068,zone:1.2}
+const levels={throw:.45,fuse:.43,blast:.94,gun:1,wall:.32,hit:.46,down:.65,dash:.39,pulse:.59,pickup:.39,zone:.37}
+const delay={throw:.18,fuse:.095,blast:.075,gun:.036,wall:.055,hit:.044,down:.12,dash:.085,pulse:.12,pickup:.068,zone:1.2}
 export function createRoyaleAudio(ac){
   const bank=new Map(),active=new Set(),last=new Map()
   const bus=ac.createGain(),limit=ac.createDynamicsCompressor()
@@ -107,7 +120,7 @@ export function createRoyaleAudio(ac){
       const dy=alarm||!listener||!Number.isFinite(e.y)?0:e.y-listener.y
       const range=Math.hypot(dx,dy)/650
       if(!Number.isFinite(range)||range>1.22&&!own)continue
-      const important=alarm||own||kind==='down'||kind==='pulse'
+      const important=alarm||own||kind==='down'||kind==='pulse'||kind==='blast'||kind==='fuse'
       if(active.size>=(important?22:15)||admitted>=(important?9:5))continue
       const key=kind+(alarm||kind==='wall'?'':e.index)
       if(now-(last.get(key)??-Infinity)<delay[kind])continue

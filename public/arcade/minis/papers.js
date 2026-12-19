@@ -1,5 +1,5 @@
 import { rankPlayers } from './session.js';
-import { character, clock, oval, circle } from './graphics.js';
+import { character, clock, oval, circle, rider } from './graphics.js';
 
 const duration = 58;
 const HOUSES = 20, NEAR_Y = 446, FAR_Y = 384, NEAR_BASE = 458, FAR_BASE = 398, FORWARD = 80;
@@ -527,6 +527,13 @@ function drawRider(g, s, p, i) {
   const x = riderX(i, n), y = laneY(i, n), pedal = s.t * 9 + i;
   oval(ctx, x, y + 2, 44, 7, '#14161f60');
   drawBike(ctx, x, y, team, pedal);
+  const release=p.toss>0?Math.sin(Math.PI*clamp(p.toss/.25,0,1)):0;
+  if(rider(g,p.character,x+13,y-47,52,.026*Math.sin(pedal)-release*.12)){
+    // The nearest handlebar stays visible under the hand.
+    circle(ctx,x+13,y-47,2.7,'#171427');
+    circle(ctx,x+13,y-47,1.2,team.light);
+    return;
+  }
   g.character(x - 4, y - 22, p.character, p.team, {
     scale: 0.86 / Math.max(0.9, ch.size), pose: p.toss > 0 ? 'throw' : 'idle', progress: 1 - p.toss / 0.25, bob: Math.abs(Math.sin(pedal)) * 3,
   });

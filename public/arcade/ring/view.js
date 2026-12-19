@@ -1,3 +1,4 @@
+import {canvasCels} from './cels.js'
 import {actionLabel} from '../input.js'
 import {ink,white,red,colors,gold,project,shape,oval,star,rect,glow,unit,text,pi,grad} from './art.js'
 import {backdrop,front} from './venue.js'
@@ -241,7 +242,7 @@ export function draw(g,s){
     if(p.hype===100)glow(c,x,y-88,139,'#ffe15d73')
   }
   const layer=p=>p.z+(p.action==='pin'?1:p.action==='pinned'?-1:0)
-  for(const p of [...s.players].sort((a,b)=>layer(a)-layer(b)))wrestle(g,s,p)
+  for(const p of [...s.players].sort((a,b)=>layer(a)-layer(b)))if(!canvasCels(g,s,p))wrestle(g,s,p)
   front(c)
   for (const e of s.effects)impact(c,e)
   for (const p of s.players)badge(c,p)

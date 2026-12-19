@@ -137,6 +137,20 @@ dialog::backdrop{background:#080514de}
 #monitor{container-type:inline-size}
 #overlay{background:radial-gradient(ellipse at 50% 28%,#17204dcc,#090719ed 83%),repeating-linear-gradient(118deg,#0b174a73 0 5px,#08071690 6px 15px);font-size:clamp(12px,1.95cqw,28px);line-height:1.1;justify-content:safe center}
 #overlay h2{font-size:clamp(23px,4cqw,64px);transform:skew(-7deg);text-transform:uppercase}
+/* Keep the ring and walk-ins visible until the bell. */
+#monitor[data-gameplay=wrestling] #overlay[data-scene=intro]{
+  background:linear-gradient(transparent 68%,#06051240 76%,#050517e6);
+  flex-direction:row;justify-content:center;align-items:flex-end;gap:1.6cqw;padding:0 0 2.8cqw;
+  pointer-events:none
+}
+#monitor[data-gameplay=wrestling] #overlay[data-scene=intro] h2{
+  font-size:clamp(18px,4cqw,60px);line-height:1.12;letter-spacing:.02em;
+  color:white;margin:0;text-shadow:0 .055em #d32657,0 .13em .12em #07040f
+}
+#monitor[data-gameplay=wrestling] #overlay[data-scene=intro] strong{
+  font:400 clamp(12px,2.15cqw,30px)/1.1 Anton,sans-serif;padding:.42em .8em;
+  box-shadow:0 .12em #b54f15;margin:0
+}
 #overlay[data-scene=intro]>strong:last-child{padding:.45em 1.5em;background:var(--gold);color:var(--ink);transform:skew(-8deg);text-transform:uppercase}
 .billing{display:flex;flex:none;gap:1cqw;margin:1.1cqw auto 1.4cqw}
 .billing>div{position:relative;isolation:isolate;transform:skew(-6deg);width:15cqw;height:14cqw;border-bottom:.4cqw solid var(--seat);background:linear-gradient(130deg,#181836 17%,var(--seat) 17.5%,#1b142b 118%);border-radius:3px;box-shadow:0 5px 25px #070716aa}
@@ -260,6 +274,7 @@ dialog::backdrop{background:#080514de}
   #aimStick span{position:relative}
   #aimStick.firing span{background:#ef6333;box-shadow:inset 0 0 0 2px white,0 0 14px #ff8336}
   #monitor[data-gameplay=royale] #touch .keys{margin:0}
+  #monitor[data-gameplay=royale] #touch .keys button:last-child{border-color:#ff855d;color:#ffad76}
   @media(orientation:landscape){
     #monitor[data-gameplay=royale] #touch .keys{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:clamp(114px,16vw,154px)}
     #monitor[data-gameplay=royale] #touch .keys button{width:clamp(38px,6vw,54px)}
@@ -272,3 +287,10 @@ dialog::backdrop{background:#080514de}
     #monitor[data-gameplay=royale] .thumbstick{width:clamp(110px,34vw,154px)}
   }
 }
+
+#finishControls:not([hidden])~#touch{visibility:hidden}
+#finishControls{display:flex;align-items:center;gap:8px;position:absolute;z-index:1;bottom:3%;left:50%;transform:translateX(-50%);width:min(96%,600px);padding:6px 9px;background:#0b0a1bf2;border:1px solid #fff3;border-radius:8px}
+#finishControls strong{color:var(--gold);text-transform:uppercase;letter-spacing:.08em;font-size:15px}
+#finishControls button{font-size:15px;padding:5px 10px;min-width:64px;min-height:34px}
+#finishSeek{flex:1 1 auto;min-width:40px;padding:0;height:32px;accent-color:var(--gold)}
+@media(max-width:460px){#finishControls strong{display:none}}

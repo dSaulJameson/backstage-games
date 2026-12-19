@@ -1,5 +1,5 @@
 import { rankPlayers } from './session.js';
-import { character, clock, oval, circle } from './graphics.js';
+import { character, clock, oval, circle, rider } from './graphics.js';
 
 const duration = 75;
 const SEG = 16, START_X = 260, FINISH = 22400, END = FINISH + 2400;
@@ -416,7 +416,7 @@ export default {
       g.box(24,y-19,w,39,7,mine?'#ffe687':'#11162bf0',team.color,2)
       g.box(27,y-16,43,33,5,team.dark)
       g.text(ORD[place],48,y,{size:16,color:team.light})
-      g.head(ctx,p.character,92,y,36)
+      g.badge(p.character,team,74,y-17,34)
       g.text(character(p.character).name,117,y,{size:17,align:'left',color:mine?'#14142a':'#fff'})
       if(p.finishTime!==null)g.text('✓',245,y,{size:15,color:team.color})
     }
@@ -963,6 +963,16 @@ function drawRiderAt(g, s, p, x, y) {
   // The seat, foot peg and handlebar stay fixed to the bike. Let the
   // shoulders and elbows absorb bumps as the rider leans and lands.
   const crouch=(p.gas?1:0)+(p.boost>0?.5:0)
+  const pitch=.044*crouch+(p.air?clamp(p.angVel*.015,-.07,.07):.018*Math.sin(p.dist*.056))
+  if(rider(g,p.character,17,-64,72,pitch,p.cheer>0)){
+    // The footboard and near grip sit in front of the rider.
+    g.box(-36,-13,54,5,2,team.dark,'#161128',1)
+    g.box(-34,-13,50,2,1,team.light)
+    circle(ctx,16,-64,3.2,'#121427')
+    circle(ctx,16,-64,1.7,team.light)
+    ctx.restore()
+    return
+  }
   const lean=(p.air?clamp(p.angVel*1.4,-7,7):0)+crouch*7
   const sx=-15+lean,sy=-75+crouch*5+(p.air?0:2*Math.sin(p.dist*.056))
   ctx.lineCap=ctx.lineJoin='round'

@@ -1,10 +1,36 @@
 // Share duel rigs with the server's two-to-four-seat match. Keep its pixel
 // coordinates, camera shake, stage, power effects and HUD in the 2D compositor.
 import * as T from './vendor/three.module.min.js'
-import { createFighter } from './rig.js'
+import {combatant,drawCast,readyPaint} from './painted.js'
+import {paintFighter} from '../arena.js'
+import {matchScale} from '../powers.js'
 
 const unit=74
+function fallback(ctx,p,f,time){
+  const scale=matchScale(f.id)
+  ctx.save()
+  ctx.translate(p.x,p.y);ctx.scale(scale,scale);ctx.translate(-p.x,-p.y)
+  paintFighter(ctx,p,f,time)
+  ctx.restore()
+}
 export function makeCast(players){
+  // Illustrated lineups can draw directly, including on phones without
+  // WebGL or browsers using software rasterization.
+  let active,disposed=false
+  Promise.all(players.map(p=>readyPaint(p.fighter))).then(async results=>{
+    if(disposed)return
+    if(results.some(Boolean))active={draw:(ctx,order,time)=>drawCast(ctx,order,time,unit,fallback)}
+    if(results.every(Boolean))return
+    const cast=await makeMixedCast(players)
+    if(disposed)cast?.dispose()
+    else if(cast)active=cast
+  }).catch(error=>console.warn('Returning to canvas fighters',error))
+  return {
+    draw:(...args)=>active?.draw(...args)||false,
+    dispose(){disposed=true;active?.dispose?.()}
+  }
+}
+async function makeMixedCast(players){
   const canvas=document.createElement('canvas')
   const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,failIfMajorPerformanceCaveat:true})
   if(!gl)return null
@@ -35,8 +61,9 @@ export function makeCast(players){
     renderer.forceContextLoss()
   }
   try{
-    for(const p of players){
-      const rig=createFighter(p.fighter)
+    const cast=await Promise.all(players.map(p=>combatant(p.fighter)))
+    for(const [i,p] of players.entries()){
+      const rig=cast[i]
       rig.root.scale.multiplyScalar(unit)
       scene.add(rig.root)
       rigs.set(p.id,rig)

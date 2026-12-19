@@ -4,8 +4,9 @@ import {sky,grade} from './storm.js'
 import {buildFacades} from './facades.js'
 import {createArsenal} from './arsenal.js'
 import {cast} from './cast.js'
+import {pace} from './stride.js'
 import {clear,distance} from './map.js'
-import {draw as overhead,hud} from './view.js'
+import {draw as overhead,hud,nameplate} from './view.js'
 
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const mobile=matchMedia('(pointer: coarse)')
@@ -79,15 +80,16 @@ function renderer(){
     if(width!==canvas.width||height!==canvas.height)r.setSize(width,height,false)
     const {scene,floor,uniforms,tick,weather,people,flash}=world
     const yaw=view.yaw,pitch=view.pitch
-    const stepHeight=reduced?0:Math.sin(focus.walk*.104)*1.02
+    const phase=focus.walk*2*P/pace(focus)
+    const stepHeight=reduced?0:Math.sin(phase*2)*(focus.character==='luis-j-gomez'?.35:1.02)
     const kick=reduced?0:Math.max(0,focus.fire-2)*.0026
     camera.position.set(focus.x,77+stepHeight,focus.y)
-    camera.rotation.set(pitch+kick,-P/2-yaw,reduced?0:Math.sin(focus.walk*.052)*.003,'YXZ')
+    camera.rotation.set(pitch+kick,-P/2-yaw,reduced?0:Math.sin(phase)*.003,'YXZ')
     camera.fov=64+(reduced?0:focus.dash*.78)
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
     const tt=reduced?0:t
     tick(tt,camera);weather(camera,s,tt,reduced)
-    people.update(s,focus,tt,camera,g.portrait)
+    people.update(s,focus,tt,camera,g.portrait,!preview)
     flash.intensity=reduced?0:Math.max(0,focus.fire-3)*116
     flash.position.set(focus.x+23*Math.cos(yaw),59,focus.y+23*Math.sin(yaw))
     weapon(focus,t,reduced)
@@ -123,15 +125,10 @@ function overlay(g,s,p,me,camera){
     if(Math.abs(pt.x)>1||Math.abs(pt.y)>1||pt.z>1||pt.z<0)continue
     const x=640*(pt.x+1)
     let y=360*(1-pt.y)
-    while(labels.some(l=>Math.abs(l.x-x)<115&&Math.abs(l.y-y)<32))y-=33
-    if(y<72||x<50||x>1230)continue
+    while(labels.some(l=>Math.abs(l.x-x)<151&&Math.abs(l.y-y)<36))y-=37
+    if(y<72||x<75||x>1205)continue
     labels.push({x,y})
-    const friend=q.team===me.team,color=friend?'#48ffef':'#ff445b'
-    c.fillStyle='#080c1edc';c.fillRect(x-56,y-26,112,26)
-    c.textAlign='center';c.textBaseline='middle';c.font='15px Anton,sans-serif'
-    c.fillStyle='white';c.fillText(q.name.toUpperCase(),x,y-14,102)
-    c.fillStyle=color;c.fillRect(x-55,y-4,110*q.hp/q.maxHp,4)
-    if(q.shield){c.fillStyle='#78dbff';c.fillRect(x-55,y,110*q.shield/50,2)}
+    nameplate(c,q,x,y,q.team===me.team)
     const dmg=s.fx.filter(e=>e.type==='hit'&&e.target===q.index&&e.index===me.index).reduce((v,e)=>v+e.damage,0)
     if(dmg){c.fillStyle='#ffdc45';c.font='26px Anton,sans-serif';c.fillText(dmg,x,y-46)}
   }

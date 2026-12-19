@@ -1,5 +1,8 @@
 // One input word per frame. Keep the arcade's action bits untouched.
 // Send look independently of the trigger for strafing and tap shots.
+// Royale uses the unsigned high bit for a throw. Strip it before
+// parsing either a legacy overhead shot or a first-person look.
+export const THROW=0x80000000
 const circle=2*Math.PI
 const ANALOG=1<<30,FPS=1<<29,ASSIST=1<<28
 export const isLook=m=>Number.isInteger(m)&&m>=FPS&&m<2*ANALOG&&!!(m&FPS)&&!(m&128)

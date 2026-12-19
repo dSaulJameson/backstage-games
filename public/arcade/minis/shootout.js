@@ -1,5 +1,5 @@
 import { rankPlayers } from './session.js';
-import { character, oval, circle, portrait } from './graphics.js';
+import { character, oval, circle } from './graphics.js';
 
 // Club Cup: take turns kicking past a snowman goalie who
 // gets sharper every round. Aim with the stick, hold A for power, release to kick.
@@ -253,7 +253,7 @@ export default {
     s.players.forEach((p, i) => {
       const y = 86 + i * (cardH + 10), t = teams[p.team], active = i === kickInfo.i && s.phase !== 'done';
       g.box(16, y, 336, cardH, 16, active ? t.dark : '#1d2a44d8', active ? '#ffd348' : t.light, active ? 4 : 2);
-      portrait(ctx, 48, y + cardH / 2, p.character, t, 22);
+      g.badge(p.character,t,22,y+6,50);
       g.text(character(p.character).name, 80, y + 20, { align: 'left', size: 18, color: '#ffffff' });
       for (let r = 0; r < s.rounds; r++) {
         const px = 88 + r * 30, py = y + 44, res = p.results[r];

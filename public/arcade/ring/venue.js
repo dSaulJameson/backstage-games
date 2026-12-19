@@ -3,6 +3,7 @@ import {art} from '../../art.js'
 import {stageImage} from '../../stages.js'
 
 let house
+export const standsImage=()=>house?.im
 export function loadStands(){
   if(!globalThis.document?.querySelector('meta[name="stands-art"]'))return
   if(!house){

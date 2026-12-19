@@ -65,6 +65,23 @@ export function draw(g,s) {
     if(!g.bust?.(c,p.char,x+w*.5,y+h*1.22,h*1.19))face(p,x+w/2,y+h*.5,h*.37)
     c.restore()
   }
+  function headliner(x,y,h){
+    // Leave the score strip and map tokens as tight portraits. The performer
+    // on stage follows the active turn and celebrates when the dice settle.
+    const rollingNow=turn===s.rolledBy&&s.dice.length&&!frozen&&rollAge<30
+    const action=rollingNow?(rolling?'run':'win'):'idle'
+    const dir=s.tour?-1:1
+    c.save()
+    c.translate(x,y)
+    c.beginPath();c.ellipse(0,0,h*.31,h*.044,0,0,Math.PI*2)
+    c.fillStyle='#100c24dc';c.fill()
+    c.strokeStyle=tint;c.lineWidth=2;c.stroke()
+    c.shadowColor=tint+'ad';c.shadowBlur=8
+    // Leave room above the crown for both raised fists on a winning roll.
+    const height=action==='win'?h*.89:h
+    if(!g.body?.(c,player.char,0,0,height,dir,action,.5,frozen?0:t))g.bust?.(c,player.char,0,0,h*.91,dir)
+    c.restore()
+  }
   function die(x,y,n,h=42){
     const r=h*.5
     rect(x-r+2,y-r+3,h,h,black)
@@ -175,7 +192,7 @@ export function draw(g,s) {
       text(d+(d===1?' STOP AWAY':' STOPS AWAY'),215,414,17,white,130)
       glow(624,368,110,'#8850ffae')
       c.save();c.beginPath();c.rect(548,247,155,197);c.clip()
-      g.bust(c,player.char,625,443,rolling?185:174)
+      headliner(625,422,164)
       c.restore()
       plate(556,435,137,32,black)
       text(b.finalStretch?'DOUBLE CASH':'P'+(turn+1)+'   ON STAGE',625,452,18,gold)
@@ -197,8 +214,8 @@ export function draw(g,s) {
     if(player){
       c.save();c.beginPath();c.rect(94,180,682,403);c.clip()
       glow(257,349,216,seat[turn]+'a9')
-      g.bust(c,player.char,248,553,331)
       rect(95,433,681,146,gradient(433,146,'#0b091900','#0b0919fa'))
+      headliner(225,481,276)
       c.restore()
     }
     c.save();c.translate(536,351);c.rotate(-.048)

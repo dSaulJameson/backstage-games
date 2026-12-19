@@ -1,7 +1,7 @@
 import {drawGround,drawBlock} from './city.js'
 import {ambience,weather} from './atmosphere.js'
 import {drawActor} from './actor.js'
-import {guns} from './simulation.js'
+import {guns,blastRadius,grenadeFuse,grenadeRefill} from './simulation.js'
 import {distance,clamp,clubs} from './map.js'
 import {actionLabel} from '../input.js'
 
@@ -63,6 +63,18 @@ function glyph(c,id,x,y,k,color){
   }
   c.restore()
 }
+
+// The painted barrel belongs to the character. Keep the actual pickup
+// readable on the nameplate, using the same silhouette and colour as loot.
+export function nameplate(c,p,x,y,friend){
+  const tint=friend?mint:pink
+  bar(c,x-74,y-30,148,30,ink+'ed')
+  bar(c,x-75,y-30,36,30,'#283451')
+  glyph(c,p.weapon,x-57,y-16,.74,lootColor[p.weapon])
+  text(c,p.name.toUpperCase(),x+14,y-17,16,white,101,'center')
+  rect(c,x-43,y-5,110*p.hp/p.maxHp,4,tint)
+  if(p.shield)rect(c,x-43,y,110*p.shield/50,2,blue)
+}
 function pickup(c,l,t){
   const color=lootColor[l.type],x=l.x,y=l.y*Y,bob=sin(l.x+t*3)*2
   c.save();c.translate(x,y)
@@ -101,7 +113,18 @@ function zone(c,s,v,t){
     line(c,xx,yy,xx+7,yy-h,'#fd68e06e',3)
   }
 }
-function fx(c,s,still){
+function fx(c,s,still,focus){
+  for(const g of s.grenades){
+    const color=s.players[g.owner].team===focus.team?blue:pink
+    const y=g.y*Y-g.height
+    c.save();c.translate(g.x,g.y*Y);c.scale(1,Y)
+    circle(c,0,0,blastRadius,color+'16',color+'99',2)
+    circle(c,0,0,blastRadius*(1-g.age/grenadeFuse),null,color,3)
+    c.restore()
+    line(c,g.x,g.y*Y,g.x,y,color+'85',2)
+    circle(c,g.x,y,10,ink,color,3)
+    circle(c,g.x,y,4,white)
+  }
   for(const b of s.bullets){
     const x=b.x,y=b.y*Y-38
     const color=lootColor[b.type]||gold
@@ -113,7 +136,16 @@ function fx(c,s,still){
   for(const e of s.fx){
     const f=e.age/e.life,x=e.x,y=e.y*Y
     c.save();c.globalAlpha=1-f*f
-    if(e.type==='pulse'){
+    if(e.type==='blast'){
+      const r=blastRadius*Math.min(1,f*4+.05)
+      c.translate(x,y);c.scale(1,Y)
+      glow(c,0,0,r*1.32,'#ff6020c0')
+      circle(c,0,0,r,'#ff982e33',gold,6)
+      if(!still)for(let i=0;i<21;i++){
+        const a=2.4*i,r1=r*(.56+.23*sin(i*31))
+        line(c,r1*cos(a),r1*sin(a),r*cos(a),r*sin(a),i%2?gold:white,4)
+      }
+    }else if(e.type==='pulse'){
       const r=218*(1-(1-f)**3)
       c.translate(x,y-9);c.scale(1,Y)
       circle(c,0,0,r,'#44fff527',blue,8)
@@ -145,7 +177,7 @@ function actor(g,s,p,me,t){
       line(c,50*cos(a),-38+50*sin(a)*Y,96*cos(a),-38+96*sin(a)*Y,'#ffeeb774',1.6)
     }
   }
-  drawActor(g,p,t,color,local)
+  drawActor(g,p,t,color,local,s.tick)
   c.restore()
 }
 // Draw names after all scenery so a teammate or parapet cannot cover YOU.
@@ -184,6 +216,36 @@ function radar(c,s,focus,me,angle){
   c.translate(focus.x*k,focus.y*k);c.rotate(angle??focus.aim)
   c.beginPath();c.moveTo(8,0);c.lineTo(-5,5);c.lineTo(-3,0);c.lineTo(-5,-5);c.closePath()
   c.strokeStyle=ink;c.lineWidth=3;c.stroke();c.fillStyle=white;c.fill()
+  c.restore()
+}
+// Read actual knockout records, not the four-entry global feed. Other
+// fights across the map must not push a local elimination off the screen.
+function elimination(g,s,me){
+  const recent=s.players.filter(q=>q.killer===me.index&&s.tick-q.out<150)
+  if(!recent.length)return
+  recent.sort((a,b)=>b.out-a.out)
+  const victim=recent[0],age=s.tick-victim.out,c=g.ctx
+  const name=q=>(g.roster.find(f=>f.id===q.character)?.name||q.name).toUpperCase()
+  const multi=recent.length>1,still=reduced?.matches
+  const rise=still?0:Math.max(0,1-age/10)**3
+  c.save()
+  c.globalAlpha*=Math.min(1,(150-age)/21)
+  // Leave the reticle and the ground beneath the victim clear through landing.
+  const storm=distance(me,s.zone)>s.zone.r
+  c.translate(640,(!me.alive?192:storm?146:102)-7*rise)
+  if(!compact?.matches)c.scale(.9,.9)
+  bar(c,-183,-38,366,76,ink+'f4')
+  bar(c,-184,-38,7,76,gold)
+  bar(c,-175,-38,79,76,'#452438')
+  g.head(c,victim.character,-136,0,68,1)
+  text(c,'YOU ELIMINATED',-85,-19,16,gold,155)
+  text(c,name(victim),-85,11,30,white,251)
+  if(multi){
+    text(c,recent.length+'×',160,-18,20,gold,60,'right')
+    bar(c,-166,39,332,29,ink+'e8')
+    text(c,recent.slice(1,3).map(name).join('   /   '),0,54,16,white,310,'center')
+  }
+  bar(c,-183,36,Math.max(6,366*(1-age/150)),3,gold)
   c.restore()
 }
 export function hud(g,s,p,me){
@@ -243,15 +305,34 @@ export function hud(g,s,p,me){
   rect(c,1045,675,190,10,'#39354c')
   rect(c,1045,675,190*ammo,10,p.load?white:gold)
   c.restore()
-  const abilities=[[1-p.dashCd/126,'DASH','B'],[p.charge/100,'PULSE','C']]
+  if(p.sprint>18){
+    const skating=p.character==='luis-j-gomez'
+    text(c,skating?'SKATING':'SPRINT',270,66,15,mint,73,'right')
+  }
+  // Show the closest immediate threat, including one behind the camera.
+  let threat
+  for(const bomb of s.grenades)if(s.players[bomb.owner].team!==p.team&&
+    distance(bomb,p)<blastRadius+32&&(!threat||bomb.age>threat.age))threat=bomb
+  if(threat&&me.alive){
+    const a=Math.atan2(threat.y-p.y,threat.x-p.x)-(g.eye?g.eye.yaw+PI/2:0)
+    c.save();c.translate(640+cos(a)*148,360+sin(a)*108)
+    circle(c,0,0,23,ink,pink,3)
+    text(c,((grenadeFuse-threat.age)/60).toFixed(1),0,0,17,white,35,'center')
+    c.rotate(a);c.beginPath();c.moveTo(26,-9);c.lineTo(40,0);c.lineTo(26,9);c.fillStyle=pink;c.fill()
+    c.restore()
+  }
+  const recharge=p.frags===2?1:1-p.refill/grenadeRefill
+  const abilities=[[1-p.dashCd/126,'DASH','B'],[p.charge/100,'PULSE','C'],
+    [recharge,p.frags?'FRAG ×'+p.frags:Math.ceil(p.refill/60)+'s','D']]
   for(const [i,[amount,title,key]] of abilities.entries()){
-    const x=482+160*i
+    const x=405+160*i
     bar(c,x,658,151,44,ink+'ea')
     text(c,actionLabel(key),x+16,677,16,gold,46)
-    text(c,title,x+135,677,19,amount>=1?white:'#b1b8d4',75,'right')
+    text(c,title,x+135,677,19,(key==='D'?p.frags&&!p.throwCd:amount>=1)?white:'#b1b8d4',75,'right')
     rect(c,x+8,694,133*amount,4,amount>=1?blue:gold)
   }
-  if(p.boost)text(c,lootText[p.bonus],640,compact?.matches?493:578,26,lootColor[p.bonus],270,'center',6)
+  elimination(g,s,me)
+  if(p.boost)text(c,lootText[p.bonus],640,compact?.matches?558:584,26,lootColor[p.bonus],270,'center',6)
   if(!me.alive){
     bar(c,394,103,492,44,ink+'ec')
     text(c,'OUT   /   WATCHING  '+p.name.toUpperCase(),640,125,24,gold,460,'center')
@@ -299,7 +380,7 @@ export function draw(g,s){
     }
   }
   labels(c,actors,me)
-  fx(c,s,still)
+  fx(c,s,still,focus)
   weather(c,map,time,v,still)
   zone(c,s,v,time)
   c.restore()

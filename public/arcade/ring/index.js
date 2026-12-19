@@ -1,4 +1,18 @@
-import { draw } from './view.js'
+import {draw as canvasRing} from './view.js'
+import {loadStands} from './venue.js'
+
+let stage,loading
+export async function loadRing(lineup){
+  loading??=Promise.all([loadStands(),import('./ringside.js')]).then(([,mod])=>{stage=mod})
+    .catch(()=>{loading=null})
+  await loading
+  await stage?.warmCels(lineup)
+}
+export function ringSound(ac){return stage?.createRingAudio(ac)}
+export function releaseRing(){stage?.releaseRing()}
+function draw(g,s){
+  if(!stage?.drawShow(g,s))canvasRing(g,s)
+}
 
 const duration=100, edge=445, depth=155
 // Standing guards span about 150 mat units. Leave a little extra reach for
@@ -28,7 +42,7 @@ function mark(s,p,word,style='hit',where=p) {
   s.effects.push({x:where.x,z:where.z,index:p.index,style,word,life:0})
   const type=({save:'escape',throw:'jump',rebound:'jump',count:word==='3'?'ko':'pin'})[style]||
     (style==='hit'&&word?'slam':style)
-  s.events.push({type,index:p.index,x:640+where.x})
+  s.events.push({type,style,word,index:p.index,x:640+where.x})
 }
 function closest(s,p,test) {
   let best,score=Infinity
@@ -43,6 +57,7 @@ function vulnerable(q){
   return !['down','pinned','thrown','toss','grabbed','clutch','stand'].includes(q.action)
 }
 function fall(q,speed) {
+  if(q.action!=='pinned')q.proneFace=q.action==='thrown'?-q.face:q.face
   q.landed=q.action==='thrown'||q.action==='pinned'
   enter(q,'down')
   q.vx=speed
@@ -54,7 +69,7 @@ function damage(p,q,n) {
   p.hype=Math.min(100,p.hype+n*1.5)
   q.hype=Math.min(100,q.hype+n*.55)
 }
-function hit(s,p,q,charge) {
+function hit(s,p,q,charge,dive=false) {
   const d=direction(p,q)
   if(q.action==='pin'){
     const saved=s.players[q.other]
@@ -62,11 +77,11 @@ function hit(s,p,q,charge) {
     saved.downFor=2.85
     mark(s,p,'SAVE!','save',saved)
   }
-  damage(p,q,charge?12:5)
+  damage(p,q,dive?18:charge?12:5)
   q.face=-d
   if(charge||q.hp<=12||Math.abs(q.x)>edge-32) fall(q,d*(charge?540:190))
   else {enter(q,'stun');q.vx=d*245}
-  mark(s,p,charge?'CLOTHESLINE!':'','hit',q)
+  mark(s,p,dive?'FLYING ELBOW!':charge?'CLOTHESLINE!':'','hit',q)
 }
 function grapple(s,p,q){
   p.face=direction(p,q)
@@ -80,7 +95,9 @@ function grapple(s,p,q){
   enter(p,'clutch',q)
   enter(q,'grabbed',p)
   p.finisher=p.hype>=100
-  p.style=p.finisher?2:(p.throws+p.styleSeed)%2
+  const zac=p.character==='zac-amico'
+  p.midnight=zac&&(p.finisher||p.throws%2===0)
+  p.style=zac?Number(p.midnight):p.finisher?2:(p.throws+p.styleSeed)%2
   if(p.finisher)p.hype=0
 }
 function throwOver(s,p,q){
@@ -93,9 +110,10 @@ function throwOver(s,p,q){
     q.face=-p.face
   }
   q.end=p.x-p.face*landing
-  mark(s,p,p.finisher?p.signature:trio[p.style],'throw')
+  mark(s,p,p.finisher||p.midnight?p.signature:trio[p.style],'throw')
 }
 function cover(s,p,q){
+  p.coverFromX=p.x;p.coverFromZ=p.z
   p.face=direction(p,q)
   p.x=clamp(q.x-22*p.face,-edge,edge)
   p.z=q.z
@@ -138,6 +156,7 @@ function control(s,p,input,dt){
     p.landed=false
   } else if(input.c&&p.cool<=0){
     p.cool=4.4
+    p.launch=false
     enter(p,'ropes')
     p.face=Math.abs(mx)>.25?Math.sign(mx):p.x>=0?1:-1
     // A crowd can block the lane short of the ropes. Turn back if the
@@ -162,6 +181,7 @@ function update(s,p,input,dt){
       if(t>=.395)enter(p,'ready')
       break
     case 'ropes':
+      if(input.a)p.launch=true
       p.x+=p.face*680*dt
       p.z+=(input.my||0)*196*dt
       if(p.x*p.face>=edge||t>=p.runUntil){
@@ -172,6 +192,11 @@ function update(s,p,input,dt){
       }
       break
     case 'rush':{
+      if(p.launch||input.a){
+        enter(p,'dive')
+        mark(s,p,'OFF THE ROPES','throw')
+        break
+      }
       p.x+=p.face*780*dt
       p.z+=(input.my||0)*230*dt
       const victim=closest(s,p,q=>vulnerable(q)&&(q.x-p.x)*p.face>=-12)
@@ -181,6 +206,21 @@ function update(s,p,input,dt){
       }else if(p.x*p.face>=edge||t>=p.runUntil)enter(p,'ready')
       break
     }
+    case 'dive':{
+      p.x+=p.face*735*dt
+      p.z+=(input.my||0)*120*dt
+      const victim=closest(s,p,q=>vulnerable(q)&&(q.x-p.x)*p.face>0)
+      if(t>=.25&&victim&&distance(victim,p)<192){
+        hit(s,p,victim,true,true)
+        enter(p,'brace')
+      }else if(t>=.64){
+        fall(p,p.face*174)
+        p.downFor=1.13
+        mark(s,p,'MISSED!','hit')
+      }
+      break
+    }
+    case 'brace':if(t>=.29)enter(p,'ready');break
     case 'clutch':if(t>=.55)throwOver(s,p,q);break
     case 'grabbed':
       if(t>=.065&&input.c&&p.counter<=0){
@@ -307,6 +347,10 @@ function bot(s,index,dt){
   const p=s.players[index], ai=p.ai, level=p.skill??.55
   const chance=()=>s.rng()
   ai.delay-=dt
+  if(p.action==='rush'&&p.elapsed===0){
+    const q=closest(s,p,q=>vulnerable(q)&&Math.abs(q.z-p.z)<64)
+    if(q&&distance(p,q)<584&&chance()<level*.56)return {a:true}
+  }
   if(p.action==='pinned'){
     if(ai.delay<=0) {
       ai.delay=.33-.15*level+chance()*.035
@@ -354,9 +398,9 @@ function create({participants,rng,roster}){
 }
 export const games=[{
   id:'wrestling',name:'The Last Laugh',host:null,
-  blurb:'Hit the ropes, slam your rivals and score a three-count.',
+  blurb:'A ringside seat under the lights. Throw a rival over your shoulder, break up a pin or turn the tables with a last-second reversal.',
   howTo:[
-    'B grabs a nearby rival, then throws them. Tap C when grabbed to reverse.',
+    'B grabs a rival. C reverses a grab or runs the ropes. Tap A on the run for a flying elbow. Miss and you can be pinned.',
     'B pins a fallen rival. Tap A to escape. Hit the gold beat for a double tap and extra hype.',
     'First pin wins! At the bell, damage, slams and remaining health decide.'
   ],

@@ -1,4 +1,4 @@
-import {steer} from './royale/look.js'
+import {steer,THROW} from './royale/look.js'
 // The same fixed-step simulation runs on the server and each client. The server
 // owns the seed, seats, tick order, accepted inputs, game changes and outcome.
 export const DT=1/60
@@ -57,7 +57,7 @@ export class Session {
     if(game.layout==='coop')state.players.forEach((p,i)=>{p.human=masks[i]!==CPU})
     // Values above the CPU sentinel are one-shot board menu selections.
     const inputs=masks.map((m,i)=>m===CPU ? game.bot(state,i,DT) :
-      game.id==='royale'?steer(m,decode(m&127,this.previous[i]&127)):
+      game.id==='royale'?steer(m&~THROW,{...decode(m&127,this.previous[i]&127),throw:!!(m&~this.previous[i]&THROW)}):
       m>CPU&&state.board ? {choice:m-CPU-1} : decode(m,this.previous[i]>CPU?0:this.previous[i]))
     this.previous=masks
     game.step(state,inputs,DT)

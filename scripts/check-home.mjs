@@ -11,7 +11,7 @@ const roster=JSON.parse(readFileSync('roster.json'))
 const {http}=createGameServer(roster,{revision:'c'.repeat(40)})
 await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
 const base='http://127.0.0.1:'+http.address().port+'/'
-const browser=await chromium.launch({headless:true})
+const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']})
 try{
   if(process.argv.includes('--build'))await build()
   else await measure(process.argv.includes('--baseline'))
@@ -27,8 +27,8 @@ async function build(){
   const art=existsSync('assets/royale-keyart.webp')?'data:image/webp;base64,'+readFileSync('assets/royale-keyart.webp').toString('base64'):null
   const out=await p.evaluate(async ({roster,art})=>{
     const entry=document.querySelector('script[src$="/arcade/app.js"]').src
-    const {loadStands}=await import(new URL('./ring/venue.js',entry))
-    await loadStands()
+    const {loadRing}=await import(new URL('./ring/index.js',entry))
+    await loadRing()
     const {loadLandscape}=await import(new URL('./minis/scenery.js',entry))
     const {catalog}=await import(new URL('./catalog.js',entry))
     const {preload,preloadPoses,previewFighters,still}=await import(new URL('./presentation.js',entry))
@@ -77,7 +77,7 @@ async function build(){
         c.getContext('2d').drawImage(im,0,0,c.width,c.height)
         files['cover-'+item.id]=c.toDataURL('image/webp',.78)
       }
-      files[item.id]=shrink(still(item,roster,i),look?496:360)
+      files[item.id]=shrink(still(item,roster,i,undefined,undefined,item.id==='wrestling'),item.id==='wrestling'?768:look?496:360)
       if(item.id==='royale'&&art){
         const img=new Image();img.src=art;await img.decode()
         const c=document.createElement('canvas');c.width=1080;c.height=Math.round(c.width*img.height/img.width)

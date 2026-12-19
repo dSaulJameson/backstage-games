@@ -1,4 +1,4 @@
-import {isLook} from './public/arcade/royale/look.js'
+import {isLook,THROW} from './public/arcade/royale/look.js'
 import {randomInt} from 'node:crypto'
 import {catalog} from './public/arcade/catalog.js'
 import {CPU,Session,supports} from './public/arcade/session.js'
@@ -54,6 +54,13 @@ export function createArcade(roster,codeFor,send){
           const pool=available.length?available:roster
           seats.push({character:pool[randomInt(pool.length)].id,skill:.62,socket:null})
         }
+        // The host takes seat zero. Give the featured opponent an editable CPU seat.
+        const rival=m.character==='zac-amico'?'luis-j-gomez':'zac-amico'
+        if(game.id==='wrestling'&&ids.has(rival)){
+          const slot=seats.findIndex(p=>p.character===rival)
+          if(slot>1)seats[slot].character=seats[1].character
+          seats[1].character=rival
+        }
         const course=game.courses?Object.keys(game.courses)[0]:undefined
         r={game,code:codeFor(rooms),seats,course}
         if(game.courses&&typeof m.course==='string'&&Object.hasOwn(game.courses,m.course))r.course=m.course
@@ -83,11 +90,16 @@ export function createArcade(roster,codeFor,send){
     if(m.type==='input'){
       // Royale alone carries a quantized direction above the seven controls.
       // Never accept a CPU sentinel or a board choice from the wire.
-      const aimed=Number.isInteger(m.value)&&r.game.id==='royale'&&(isLook(m.value)||m.value>=256&&m.value<257*256&&!(m.value&128)&&!!(m.value&16))
-      if(r.session&&Number.isInteger(m.value)&&m.value>=0&&(m.value<CPU||aimed)){
-        if(aimed&&(m.value&16))ws.player.aim=m.value&~112
-        ws.player.taps|=m.value&~ws.player.mask&112
-        ws.player.mask=m.value
+      const royale=r.game.id==='royale',value=m.value
+      if(!r.session||!Number.isInteger(value)||value<0||value>0xffffffff)return
+      const mask=royale?value&~THROW:value
+      const aimed=royale&&(isLook(mask)||mask>=256&&mask<257*256&&!(mask&128)&&!!(mask&16))
+      if(mask<CPU||aimed){
+        const actions=royale?112|THROW:112
+        const taps=value&~ws.player.mask&actions
+        if(aimed&&(taps&(16|THROW)))ws.player.aim=mask&~112
+        ws.player.taps|=taps
+        ws.player.mask=value
       }
       return
     }
@@ -123,9 +135,9 @@ export function createArcade(roster,codeFor,send){
       try{
         const masks=r.seats.map(p=>{
           // Auto-pick is identical to the C button for all peers.
-          const m=!p.socket?CPU:p.choice==='auto'?64:p.choice!=null?CPU+1+p.choice:((p.taps&16)&&!(p.mask&16)&&p.aim?(p.mask&112)|p.aim:p.mask)|p.taps
+          const m=!p.socket?CPU:p.choice==='auto'?64:p.choice!=null?CPU+1+p.choice:((p.taps&~p.mask&(16|THROW))&&p.aim?(p.mask&(112|THROW))|p.aim:p.mask)|p.taps
           p.aim=p.taps=0;p.choice=null
-          return m
+          return m>>>0
         })
         run.advance(masks)
         all(r,masks)

@@ -1,6 +1,6 @@
 import {actionLabel} from '../input.js'
 import {here,lanes,laps,colors} from './courses.js'
-import {costume} from '../../costumes.js'
+import {getPaint} from '../../paint.js'
 const ink='#100e22',gold='#ffcf32',white='#fff9dc'
 const tau=Math.PI*2
 function rect(g,color,x,y,w,h){g.fillStyle=color;g.fillRect(x,y,w,h)}
@@ -282,71 +282,54 @@ function pad(g){
   }
 }
 
-// The wheel and both wrists share a steering axis. Shoulders stay fixed
-// to the seat while elbows follow the grips and the head leans into turns.
-function driver(g,p,f,head,shine,color){
-  const sleeve=f.detail==='varsity'?'#fbeccc':f.shirt
-  const bare=f.top==='tank'||f.top==='singlet'
-  const tilt=p.turn*.26
-  const jacket=grad(g,-152,61,shine,sleeve,sleeve,'#181228')
-  const skin=grad(g,-143,46,shine,f.skin,f.shadow)
-  const shoulder=33*Math.sqrt(f.build)
-  // High seat bolsters and reflective piping.
-  box(g,ink,-64,-148,128,62,26)
-  box(g,color,-60,-144,120,56,23)
-  box(g,'#261c38',-57,-141,114,54,22)
-  box(g,ink,-48,-152,96,62,21)
-  box(g,grad(g,-149,65,f.accent,f.shirt,f.shirt,'#130d24'),-45,-149,90,60,20)
-  for(const d of [-1,1]){
-    g.save();g.scale(d,1)
-    poly(g,ink,14,-149,30,-147,22,-97,8,-97)
-    poly(g,f.accent,18,-146,26,-144,19,-99,12,-99)
-    rect(g,ink,13,-118,11,7);rect(g,shine,15,-116,7,2)
-    poly(g,ink,64,-89,89,-83,108,-73,109,-55,66,-53)
-    poly(g,color,69,-84,87,-80,104,-70,105,-60,68,-59)
-    poly(g,shine,74,-81,87,-77,99,-70,88,-73)
-    const hx=57*Math.cos(tilt),hy=-122+d*57*Math.sin(tilt)
-    const ex=shoulder+14,ey=-102+d*p.turn*5
-    g.lineCap='round';g.lineJoin='round'
-    for(const [w,tint] of [[29,ink],[23,bare?skin:jacket]]){
-      g.strokeStyle=tint;g.lineWidth=w
-      g.beginPath();g.moveTo(shoulder,-134);g.quadraticCurveTo(shoulder+11,-130,ex,ey)
-      g.lineTo(hx,hy);g.stroke()
-    }
-    poly(g,'#ffffff70',shoulder-3,-144,shoulder+7,-142,shoulder+15,-128,shoulder+5,-135)
-    poly(g,'#0e0a2c66',shoulder-6,-131,ex-6,ey-5,ex+10,ey,ex-9,ey+7)
-    g.restore()
-  }
-  g.save();g.translate(p.turn*10,-174)
-  g.rotate(p.turn*.13)
-  disc(g,'#160f2277',0,39,34,12)
-  head(g,p.character,0,0,107,p.turn<-.12?-1:1)
-  g.restore()
-  g.save();g.translate(0,-122);g.rotate(tilt)
-  for(const d of [-1,1]){
-    g.save();g.scale(d,1)
-    g.beginPath();g.moveTo(36,25);g.quadraticCurveTo(70,-2,51,-21)
-    g.strokeStyle=ink;g.lineWidth=13;g.stroke()
-    g.strokeStyle='#66637b';g.lineWidth=6;g.stroke()
-    rect(g,shine,48,-21,7,3)
-    const glove=f.detail==='gloves'
-    box(g,ink,43,-12,28,24,9)
-    box(g,glove?'#393546':f.shadow,46,-10,22,19,7)
-    for(let i=0;i<4;i++){
-      const y=-9+Math.abs(i-1.5)*1.3,x=46.5+i*5.3
-      box(g,glove?'#484257':f.skin,x,y,4.9,12,2.4)
-      box(g,glove?'#ada6bc':'#fff3cfaa',x+.5,y+1,3,3,1.5)
-    }
-    disc(g,ink,48,3,6,7)
-    disc(g,glove?'#3e354b':f.skin,48,3,4.2,5.2)
-    g.restore()
+function cockpit(g,pose,shine,color,lean){
+  // The chase camera sees the back of the driver. Frame the head and
+  // upper back only, keeping the arms and the rest of the page offscreen.
+  box(g,ink,-46,-159,92,71,18)
+  g.save()
+  g.translate(lean*7,-221)
+  g.rotate(lean*.09)
+  if(pose){
+    const {image,x,y,w,h}=pose
+    const zoom=332/h
+    g.beginPath()
+    g.moveTo(-46,-3);g.lineTo(41,-3);g.lineTo(41,39)
+    g.lineTo(29,44);g.lineTo(29,55);g.lineTo(40,72)
+    g.lineTo(41,138);g.lineTo(-52,138);g.lineTo(-52,62)
+    g.closePath();g.clip()
+    g.drawImage(image,x,y,w,h,-w*zoom*.465,0,w*zoom,h*zoom)
+  }else{
+    // Keep the driver facing down the track through a cold load or
+    // a missing art page. The player portrait stays on the timing panel.
+    box(g,ink,-37,43,74,68,21)
+    box(g,grad(g,48,59,shine,color,'#231b44'),-32,47,64,59,19)
+    disc(g,ink,0,31,36,34)
+    disc(g,grad(g,1,59,shine,color,color,'#201938'),0,31,32,30)
+    box(g,ink,-9,3,18,54,8)
+    box(g,white,-4,3,8,53,4)
+    box(g,ink,-29,34,58,13,6)
+    for(const d of [-1,1])box(g,shine,d*16-7,39,14,3,1)
   }
   g.restore()
+  // Raised bucket seat bolsters and side mirrors stay locked to the chassis.
+  for(const d of [-1,1]){
+    g.save();g.scale(d,1)
+    poly(g,ink,29,-95,24,-157,38,-172,51,-172,65,-151,66,-119,88,-97,74,-80)
+    poly(g,color,35,-90,28,-155,39,-168,49,-168,60,-149,61,-113,75,-91)
+    poly(g,shine,29,-151,40,-168,49,-168,57,-154,43,-163)
+    poly(g,'#211934',38,-88,32,-144,42,-155,53,-139,52,-104,65,-88)
+    poly(g,ink,54,-117,77,-143,85,-137,63,-106)
+    box(g,ink,69,-153,39,27,9)
+    box(g,grad(g,-149,18,white,'#5895c1','#224b6d'),73,-149,31,18,6)
+    rect(g,color,73,-133,31,3)
+    g.restore()
+  }
+  box(g,ink,-51,-130,102,49,16)
+  box(g,grad(g,-126,36,'#524a73','#2b2449','#181329'),-46,-126,92,42,12)
+  for(let k=0;k<3;k++)box(g,k===1?shine:color,-25+k*19,-119,14,5,2)
 }
-
-function kart({ctx:g,head},p,tick,me,night){
+function kart({ctx:g},p,tick,me,night){
   const color=colors[p.index]
-  const f=costume(p.character)
   const speed=Math.min(1,p.speed/50)
   const shine=night?'#88eaff':'#fff2c4'
   const body=grad(g,-114,103,shine,color,color,'#351945')
@@ -403,7 +386,7 @@ function kart({ctx:g,head},p,tick,me,night){
   box(g,body,-54,-115,108,64,29)
   box(g,ink,-32,-134,64,54,15)
   box(g,'#352d44',-28,-130,56,45,11)
-  driver(g,p,f,head,shine,color)
+  cockpit(g,getPaint(p.character,'aimBack'),shine,color,reduce?.matches?0:p.turn)
   for(const d of [-1,1]){
     poly(g,ink,d*30,-84,d*56,-84,d*65,-47,d*45,-47)
     rect(g,'#dbd9da',d*53-3,-82,6,27)

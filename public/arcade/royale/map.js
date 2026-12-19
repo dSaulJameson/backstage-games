@@ -14,6 +14,7 @@ export const courses={
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export const radius=21
+export const coverHeight=b=>b.kind==='crate'?64:b.kind==='barrier'?43:b.kind==='car'?53:Infinity
 export function inside(x,y,b,r=0){
   return x>b.x-r&&x<b.x+b.w+r&&y>b.y-r&&y<b.y+b.h+r
 }
@@ -32,7 +33,7 @@ export function ray(map,x,y,dx,dy,pad=0,height=0,rise=0){
     const hi=Math.min(Math.max(ax,bx),Math.max(ay,by))
     if(lo>=nearest||lo>hi)continue
     // Intersect the roof as well as the side when a shot angles down into cover.
-    const top=b.kind==='crate'?64:b.kind==='barrier'?43:b.kind==='car'?53:Infinity
+    const top=coverHeight(b)
     if(height+rise*lo>top){
       if(rise>=0)continue
       lo=(top-height)/rise

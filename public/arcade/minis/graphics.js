@@ -5,6 +5,7 @@ import { TEAMS, T, COLS, TILE, PRESENTS } from './config.js';
 import { aimDirection } from './game.js';
 import { scenery } from './scenery.js';
 import { stageImage } from '../../stages.js';
+import { getPaint } from '../../paint.js';
 const tables = new WeakMap(), byState = new WeakMap(), views = new WeakMap();
 const powers = { dash:'soccer', blast:'golf', counter:'cookies', stun:'timeout', slam:'chord', drain:'haze' };
 const powerLabels = {
@@ -104,32 +105,42 @@ function badge(g,id,team,x,y,h) {
   if(!g.bust?.(c,id,x+w/2,y+h*1.32,h*1.29))g.head(c,id,x+w/2,y+h*.5,h*.94);
   c.restore();
 }
-export function portrait(ctx,x,y,id,team,r=38) {
-  circle(ctx,x,y,r+3,team.light);
-  circle(ctx,x,y,r,team.dark);
-  views.get(ctx).g.head(ctx,id,x,y,r*1.96);
+// A complete crouched drawing seats the rider on both bikes. Register the
+// forward grip (not the image centre), so long arms do not miss the bars.
+export function rider(g,id,gripX,gripY,h,lean=0,cheer=false) {
+  const pose=getPaint(id,cheer?'win':'grab');
+  if(!pose)return false;
+  const c=g.ctx;
+  const height=cheer?h*1.38:h;
+  const width=height*pose.w/pose.h;
+  c.save();
+  c.translate(gripX,gripY);
+  if(!cheer)c.rotate(lean);
+  // For a celebration, stand on the footboard with both arms overhead.
+  const x=cheer?-h*.37-width*.5:-width*.9;
+  c.drawImage(pose.image,pose.x,pose.y,pose.w,pose.h,x,h*.70-height,width,height);
+  c.restore();
+  return true;
 }
-const poses={cheer:'win',walk1:'run',walk2:'run'};
+const poses={cheer:'win',walk1:'run',walk2:'run',throw:'punch'};
 function view(g,id) {
   const c=g.ctx;
   let cache=views.get(c);
   if(!cache||cache.id!==id){cache={id,fx:[]};views.set(c,cache);}
-  cache.g=g;
   const fx=cache.fx;
   const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   function body(x,y,id,team,o={}) {
-    c.save(); c.translate(x,y-(o.bob||0));c.rotate(o.tilt||0);
+    c.save(); c.translate(x,y-(reduce?0:o.bob||0));c.rotate(o.tilt||0);
     const height=84*(o.scale??1);
     const action=poses[o.pose]||o.pose||'idle';
-    if(o.squash){
-      const amount=Math.max(-1,Math.min(1,o.squash));
-      c.scale(1+.12*amount,1-.09*amount);
-    }
+    // Translate into the crouch without stretching the artist's face or limbs.
+    if(o.squash&&!reduce)c.translate(0,height*.048*Math.max(-1,Math.min(1,o.squash)));
     // A cool edge light keeps dark wardrobes readable against club interiors.
     if(backdrops[cache.id]&&cache.id!=='snowball'){
       c.shadowColor='#93dcff99';c.shadowBlur=4;c.shadowOffsetX=-1;
     }
-    g.body(c,id,0,0,height,o.flip?-1:1,action,o.progress??.35,(g.time||0)+(team||0)*.137);
+    const time=reduce&&action==='idle'?0:(g.time||0)+(team||0)*.137;
+    g.body(c,id,0,0,height,o.flip?-1:1,action,Math.min(1,Math.max(0,o.progress??.35)),time);
     c.restore();
   }
   function snowPerson(x,y,id,team,o={}) {

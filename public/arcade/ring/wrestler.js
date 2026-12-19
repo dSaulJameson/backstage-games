@@ -115,9 +115,9 @@ export function wrestle(g,s,p){
   const [x,y]=project(p.x,p.z)
   // Centre the ink pass on the falling body during a throw, leaving room
   // for the legs to pass above the shoulders before the landing.
-  const airborne=p.action==='thrown'?Math.sin(pi*unit(s.players[p.other].elapsed/.72))*181:0
+  const airborne=p.action==='dive'?109*Math.sin(pi*unit(p.elapsed/.64)):p.action==='thrown'?Math.sin(pi*unit(s.players[p.other].elapsed/.72))*181:0
   litPose(g.ctx,x,y-airborne,c=>{
-    c.translate(-x,airborne-y)
+    c.translate(-x,(p.action==='dive'?0:airborne)-y)
     pose(c,g,s,p)
   },{flash:p.action==='stun'&&p.elapsed<.055 ? .31 : 0,glint:p.hype===100?gold:'#ffbd67'})
 }
@@ -126,7 +126,7 @@ function pose(c,g,s,p){
   const a=p.action,u=p.elapsed,op=s.players[p.other]
   const f=costume(p.character),color=colors[p.index]
   const [X,Y]=project(p.x,p.z),scale=(1+p.z*.00055)*f.height*1.23
-  const run=(a==='ready'&&(p.vx||p.vz))||a==='rush'||a==='ropes'
+  const run=(a==='ready'&&(p.vx||p.vz))||a==='rush'||a==='ropes'||a==='dive'
   const lock=a==='clutch'||a==='grabbed'
   const tired=a==='stun',strike=a==='strike'
   const walk=run?(p.character==='luis-j-gomez'?.47*Math.sin(s.t*7):Math.sin(s.t*19)):0
@@ -142,7 +142,7 @@ function pose(c,g,s,p){
   const hop=tumble?Math.sin(pi*rotation):0
   const h=unit(tumble?rotation*2:0)
   const turn=op?.style===1?.76:.42
-  const tilt=pin?.98:flat?-pi/2*flat:tumble?-pi*rotation*.5-h*(1-rotation)*pi*turn:0
+  const tilt=a==='dive'?.78*Math.sin(pi*unit(u/.64)):pin?.98:flat?-pi/2*flat:tumble?-pi*rotation*.5-h*(1-rotation)*pi*turn:0
   c.save();c.translate(X,Y)
   if(run||tumble){
     const d=tumble?Math.sign(p.start-p.end)||-p.face:-p.face
@@ -182,7 +182,7 @@ function pose(c,g,s,p){
   const fore=[38+walk*34,-8+Math.min(walk*22,0)-hooks]
   leg(c,f,p,[-12,hy],[-28-walk*20,hy+31],rear)
   leg(c,f,p,[12,hy],[37+walk*15,hy+29-hooks],fore)
-  const reach=lock||tossing?52-lift*46:a==='rush'?97:run?48-walk*19:52+jab*57
+  const reach=lock||tossing?52-lift*46:(a==='rush'||a==='dive')?97:run?48-walk*19:52+jab*57
   const up=tossing?-32-lift*34:lock?-10:tired?7:run?walk*16-8:-22+jab*23+breath*5
   arm(c,f,p,[x+13,y-7],[x+34+jab*22,y+11+up*.55],[x+reach,y+up])
   c.save();c.translate(x,y);c.scale(f.build*1.18,1.1)

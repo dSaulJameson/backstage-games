@@ -25,10 +25,10 @@ try{
     light(0x38baff,2.8,-5,3,-4)
     light(0xff693b,2.6,5,3,-4)
     window.bake=async f=>{
-      const rig=createFighter(f.id)
+      const rig=createFighter(f.id,undefined,{natural:true})
       if(!await rig.ready)throw Error(f.id)
       // Portraits and board tokens occupy a consistent cell at every fight height.
-      if(f.id==='joe-rogan')rig.root.scale.setScalar(1)
+      if(f.id==='joe-rogan')rig.root.scale.y=1
       scene.add(rig.root)
       const view=(w,h,x,y,scale)=>{
         camera.position.set(x,y,10)

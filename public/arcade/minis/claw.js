@@ -1107,8 +1107,7 @@ function drawDoor(g, s, c, team, leader) {
   const { ctx } = g, x = CHUTES[c.chute], w = DOOR_W, h = DOOR_H, left = x - w / 2, top = DOOR_Y;
   const flash = c.flash > 0 ? Math.sin(c.flash * 30) * 0.5 + 0.5 : 0;
   g.box(left, top, w, h, 12, team.dark + 'f0', flash ? '#ffffff' : team.light, 2.5 + flash * 2);
-  circle(ctx, left + 27, top + 25, 21, team.light);
-  drawFace(g, c.character, left + 27, top + 25, 19);
+  g.badge(c.character, team, left + 4, top + 4, 44);
   if (leader) drawCrown(ctx, left + 27, top + 1, 22);
   g.text(nameOf(c.character), left + 54, top + 16, { align: 'left', size: 16, color: '#ffffff' });
   g.text(c.soot > 0 ? 'Sooty claw!' : c.state !== 'idle' ? 'Claw busy…' : c.isBot ? 'Aiming…' : 'Aim, then press A', left + 54, top + 35, {

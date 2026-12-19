@@ -162,7 +162,9 @@ function actor(g,p,t){
   const action=p.z&&(p.action==='idle'||p.action==='run')?'jump':p.action
   litPose(c,p.x,floor,layer=>{
     layer.scale(size,size)
-    if(hero&&!f.portrait&&g.body(layer,p.comic.id,0,0,199,p.dir,action,progress,t))return
+    // The complete player drawing already includes clothing, hands, skates
+    // and accessories. A loaded portrait is also needed by the HUD.
+    if(hero&&g.body?.(layer,p.comic.id,0,0,199,p.dir,action,progress,t))return
     layer.save();layer.translate(0,-600)
     g.paintFighter(layer,{x:0,y:600-p.z*.001,vx:p.dir,dir:p.dir,action:p.action,progress,
       stunnedBy:p.stunnedBy},uniform(layer,f,p.dir),t)

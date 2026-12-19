@@ -1,10 +1,11 @@
-import {loadCity} from './royale/index.js'
-import {loadStands} from './ring/venue.js'
+import {loadCity,preloadThreats} from './royale/index.js'
+import {FinishReplay} from './ring/replay.js'
+import {loadRing,releaseRing} from './ring/index.js'
 import {loadLandscape} from './minis/scenery.js'
 import {art,loadRoster} from '../art.js'
 import {catalog} from './catalog.js'
 import {Session,supports} from './session.js'
-import {graphics,draw,still,preload,preloadFaces,preloadPoses,previewCast,previewFighters,audioToggle,music,playEvents} from './presentation.js'
+import {graphics,draw,still,preload,preloadFaces,preloadPoses,previewCast,previewRoyale,previewFighters,audioToggle,music,playEvents} from './presentation.js'
 import {backdrops} from './minis/graphics.js'
 import {controls,directionLabel,actionLabel,actionText} from './input.js'
 import {keyboard,keyLabel} from '../keyboard.js'
@@ -85,7 +86,11 @@ function notify(text){
   $('notice').textContent=text;$('notice').hidden=false
   notification=setTimeout(()=>$('notice').hidden=true,4200)
 }
+let finishReplay
 function screen(name){
+  $('finishControls').hidden=true
+  finishReplay=name==='play'&&run?.game.id==='wrestling'?new FinishReplay():null
+  if(name==='library'||game?.id!=='wrestling')releaseRing()
   for(const id of ['library','setup','play'])$(id).hidden=id!==name
   $('exit').hidden=!room
   $('back').hidden=!!room
@@ -120,6 +125,7 @@ function showRoster(){
     btn.onclick=()=>{
       if(editing===null||editing===room?.me){
         pick=f
+        saved=f.id
         try{localStorage.setItem('comicPick',f.id)}catch{}
         setHeadliner(f)
         showMyCard()
@@ -144,13 +150,17 @@ $('close').onclick=()=>$('picker').close()
 // itself shows home.js's pregenerated thumbnails, so nothing waits on them.
 const covers=new Map(),indexOf=new Map([...catalog.keys()].map((id,i)=>[id,i]))
 function ready(item,index=indexOf.get(item.id),seats,course){
+  if(item.id==='royale'){
+    const players=previewRoyale(roster,index,seats,course)
+    return Promise.all([loadCity(),preloadFaces(players.map(p=>byId.get(p.character))),
+      seats&&preloadThreats(players,0,true)])
+  }
   const stage=item.id==='hecklers'?'cellar':item.id==='tour'?'store':item.id==='empire'?'stand':backdrops[item.id]
   const cast=previewCast(item,roster,index,seats,course)
-  if(item.id==='royale')return Promise.all([loadCity(),preloadFaces(cast)])
-  return Promise.all([item.id==='wrestling'&&loadStands(),loadLandscape(item.id),preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
+  return Promise.all([item.id==='wrestling'&&loadRing(cast),loadLandscape(item.id),preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
 }
 function poses(id,cast){
-  if(!['kart','wrestling','claw','royale'].includes(id))return preloadPoses(cast)
+  if(!['claw','royale'].includes(id))return preloadPoses(cast)
 }
 function cover(item){
   if(!covers.has(item.id))covers.set(item.id,still(item,roster,indexOf.get(item.id),undefined,undefined,true))
@@ -181,8 +191,8 @@ function library(){
   }
 }
 function howTo(item){
-  if(item.id==='royale'&&matchMedia('(pointer: coarse)').matches)return ['Left stick moves. Right stick aims. Push to the edge to fire.','Drag the street for precision shots. B dashes. C releases a full pulse.']
-  return item.howTo.map(actionText)
+  if(item.id==='royale'&&matchMedia('(pointer: coarse)').matches)return ['Left stick moves. Right stick aims. Push to the edge to fire.','Full tilt sprints. B dashes, C pulses and D throws a grenade. Drag to aim.']
+  return item.howTo.map(line=>actionText(line).replace('{throw}',actionLabel('D')))
 }
 const hasStick=id=>['royale','hecklers','wrestling','kart','snowball'].includes(id)
 function guide(item){
@@ -232,6 +242,12 @@ function previewGame(item){
     const other=cast.indexOf(pick)
     if(other>0)cast[other]=cast[0]
     cast[0]=pick
+    const rival=byId.get(pick.id==='zac-amico'?'luis-j-gomez':'zac-amico')
+    if(item.id==='wrestling'&&rival){
+      const slot=cast.indexOf(rival)
+      if(slot>1)cast[slot]=cast[1]
+      cast[1]=rival
+    }
   }
   const key=[item.id,course,...cast.map(f=>f.id)].join('/')
   if(lastShot?.key===key){
@@ -242,6 +258,7 @@ function previewGame(item){
   preview.src=art('/previews/'+item.id+'.webp')
   preview.alt=''
   $('shot').replaceChildren(preview)
+  if(item.id==='wrestling'&&!wide.matches)loadRing(cast)
   if(item.id==='royale'&&!wide.matches)loadCity().catch(()=>notify('Could not load the city. Check your connection.'))
   if(!wide.matches)return
   ready(item,index,cast,course).then(()=>{
@@ -253,6 +270,7 @@ function previewGame(item){
 }
 function configure(item){
   game=item
+  if(!room&&!byId.has(saved))pick=(item.id==='wrestling'&&byId.get('zac-amico'))||roster[0]
   $('setup').dataset.gameplay=item.id
   courseLabel.firstChild.nodeValue=item.id==='royale'?'Map & mode ':'Track '
   courseLabel.hidden=!game.courses
@@ -287,6 +305,7 @@ function lobby(info){
   room=info
   const cast=info.seats.map(s=>byId.get(s.character))
   if(info.id==='hotdogs'&&!cast.includes(roster[0]))cast.push(roster[0])
+  if(info.id==='wrestling')loadRing(cast)
   if(info.id==='royale')loadCity().catch(()=>notify('City art could not load. Reopen the game to retry.'))
   loadLandscape(info.id)
   poses(info.id,cast)
@@ -337,12 +356,13 @@ function connect(command,instant=false){
       if(!run||run.done)return
       const old=run.game
       const events=run.advance(m)
+      if(finishReplay&&!run.intro)finishReplay.record(run.state,events)
       if(old!==run.game)gameChanged()
       if(events.length){
         run.game.onEvents?.(gfx,events)
         playEvents(events,run,gfx.me)
       }
-      if(run.intro===1)playEvents([{type:'bell'}])
+      if(run.intro===1)playEvents([{type:'bell'}],run.game.id==='wrestling'?run:null,gfx.me)
       return
     }
     switch(m.type){
@@ -351,10 +371,17 @@ function connect(command,instant=false){
         if(instant&&m.host){instant=false;send({type:'start'})}
         break
       case 'start':
-        gfx.aimOrigin=null;gfx.eye=null
+        gfx.aimOrigin=null;gfx.eye=null;gfx.resultTime=0
         $('picker').close()
         run=new Session(catalog,roster,m.config)
-        if(run.game.id==='royale')preloadFaces(run.state.players.map(p=>byId.get(p.character)))
+        if(run.game.id==='royale'){
+          preloadFaces(run.state.players.map(p=>byId.get(p.character)))
+          preloadThreats(run.state.players,room.me)
+        }
+        if(run.game.id==='claw'){
+          const guests=new Set(run.state.prizes.map(p=>p.face))
+          preloadFaces(roster.filter(f=>guests.has(f.id)))
+        }
         gfx.me=room.me
         screen('play')
         clearInput()
@@ -365,7 +392,7 @@ function connect(command,instant=false){
         clearInput()
         run.state.ranking=m.ranking
         music(run)
-        playEvents([{type:'win'}])
+        playEvents([{type:'win'}],run.game.id==='wrestling'?run:null,gfx.me)
         overlay()
         break
       case 'handover':
@@ -402,7 +429,7 @@ function showGameKeys(){
   const {id,controls}=run.game
   if(id==='royale')$('keys').append(element('span',matchMedia('(pointer:coarse)').matches?'Right stick aims · Push to edge to fire':'Click to aim · Esc releases mouse · Q/E turn'))
   const labels={
-    royale:['Fire','Dash','Pulse'],wrestling:['Strike','Grapple','Ropes'],putt:['Putt'],bike:['Gas'],boxing:['Jab','Block'],beans:['Eat'],
+    royale:['Fire','Dash','Pulse','Frag'],wrestling:['Strike','Grapple','Ropes'],putt:['Putt'],bike:['Gas'],boxing:['Jab','Block'],beans:['Eat'],
     redlight:['Sprint'],rock:['Left','Center','Right'],shootout:['Kick'],hotdogs:['Mustard','Ketchup'],
     lasers:['Hop'],sled:['Tuck'],fruitcake:['Toss'],stack:['Drop'],fishing:['Reel'],claw:['Drop'],
     tug:['Pull','Pull'],monster:[run.participants[room.me].team?'Dash':'Stomp']
@@ -411,10 +438,10 @@ function showGameKeys(){
   $('joystick').hidden=!controls.move||!hasStick(id)
   $('touch').querySelector('.pad').hidden=!controls.move||hasStick(id)
   $('touch').querySelectorAll('.keys button').forEach((btn,i)=>{
-    const action=controls['abc'[i]]
+    const action=controls['abcd'[i]]
     btn.hidden=!action
     if(!action)return
-    btn.setAttribute('aria-label','ABC'[i]+' · '+action)
+    btn.setAttribute('aria-label','ABCD'[i]+' · '+action)
     btn.dataset.action=labels[id]?.[i]||action.split(' ')[0]
   })
 }
@@ -427,7 +454,11 @@ function gameChanged(){
   music(run)
   overlay()
 }
+function victoryShot(){
+  return run.game.id==='wrestling'&&run.done&&run.state.winner!=null&&!motion.matches&&gfx.resultTime<2.15
+}
 function overlay(){
+  if(finishReplay?.playing||victoryShot())return
   const panel=$('overlay')
   const mode=run.done?'done':run.rest?'rest':run.intro?'intro':'live'
   const key=mode
@@ -453,7 +484,9 @@ function overlay(){
     lineup.append(entry)
   }
   if(lineup.childElementCount)panel.append(lineup)
-  if(mode==='intro'){
+  if(mode==='intro'&&run.game.id==='wrestling'){
+    panel.replaceChildren(element('h2',run.game.name),element('strong',clock()))
+  }else if(mode==='intro'){
     panel.append(element('h2',run.game.courses?run.state.track.name:run.game.name))
     const who=run.participants[room.me]
     const team=royal&&run.state.track.duos?' · Duo '+(1+(who.index>>1)):run.game.layout==='coop'?' · '+byId.get(who.character).move.name:run.game.layout==='ffa'?'':run.game.layout==='2v2'?' · Team '+(who.team+1):who.team?' · Trio':' · Solo'
@@ -463,6 +496,10 @@ function overlay(){
   }else{
     const coop=run.game.layout==='coop'
     panel.append(element('h2',royal?(run.state.winners.includes(room.me)?'Victory!':run.state.track.duos?'Winning duo':'Last comic standing'):coop?(run.state.win?'Showtime!':'Show cancelled'):mode==='done'?'Final results':'Back to the tour'))
+    if(royal){
+      const last=run.state.players.filter(q=>q.killer===room.me&&q.out===run.state.tick)
+      if(last.length)panel.append(element('strong','You eliminated '+last.map(q=>byId.get(q.character).name).join(' & ')))
+    }
     if(coop)panel.append(element('strong','Club '+(run.state.stop+1)+' of 5 · '+run.state.ranking.reduce((n,r)=>n+run.state.players[r.index].points,0)+' team points'))
     for(const r of run.state.ranking){
       const seat=room.seats[r.index]
@@ -470,6 +507,20 @@ function overlay(){
       panel.append(element('p',(coop?'':(r.overall??r.place)+'.  ')+'P'+(r.index+1)+'  '+name+(r.stat?' · '+r.stat:'')))
     }
     if(mode==='done'){
+      if(finishReplay?.tape.length){
+        const watch=element('button','Watch finish')
+        watch.id='watchFinish'
+        watch.onclick=()=>{
+          finishReplay.start()
+          $('finishSeek').max=finishReplay.tape.length-1
+          $('finishSeek').value=0
+          $('finishPause').textContent='Pause'
+          panel.hidden=true
+          $('finishControls').hidden=false
+          $('finishPause').focus({preventScroll:true})
+        }
+        panel.append(watch)
+      }
       $('reset').textContent='Back to room'
       if(room.host){
         const btn=element('button','Back to room')
@@ -530,11 +581,38 @@ $('field').addEventListener('click',event=>{
   const index=first+Math.floor((y-310)/54)
   if(s.options[index])send({type:'choice',promptId:s.promptId,index})
 })
+function closeReplay(){
+  finishReplay.playing=false
+  $('finishControls').hidden=true
+  lastOverlay=''
+  lastStaticFrame=null
+  overlay()
+  $('watchFinish')?.focus({preventScroll:true})
+}
+$('finishClose').onclick=closeReplay
+$('finishPause').onclick=()=>{
+  finishReplay.paused=!finishReplay.paused
+  $('finishPause').textContent=finishReplay.paused?'Resume':'Pause'
+}
+$('finishSeek').oninput=e=>{
+  finishReplay.seek(e.currentTarget.valueAsNumber)
+  $('finishPause').textContent='Resume'
+}
 function paint(now){
-  if(run){
+  if(finishReplay?.playing){
+    const state=finishReplay.advance((now-lastDraw)/1000,events=>playEvents(events,run,gfx.me),motion.matches)
+    if(state){
+      $('finishSeek').value=finishReplay.previous
+      if(!finishReplay.paused||lastStaticFrame!==state){
+        draw(gfx,{game:run.game,state,intro:0,ticks:state.tick},0)
+        lastStaticFrame=state
+      }
+    }else closeReplay()
+  }else if(run){
+    if(victoryShot())gfx.resultTime+=Math.min(.10,(now-lastDraw)/1000)
     overlay()
     boardMenu()
-    const frozen=run.game.id==='royale'&&(run.intro||run.done)
+    const frozen=run.game.id==='royale'&&(run.intro||run.done)||run.game.id==='wrestling'&&run.done&&!victoryShot()
     if(!frozen||lastStaticFrame!==run.state)draw(gfx,run,Math.min(.05,(now-lastDraw)/1000))
     lastStaticFrame=frozen?run.state:null
   }
@@ -542,6 +620,11 @@ function paint(now){
   requestAnimationFrame(paint)
 }
 async function create(instant){
+  if(game.id==='wrestling'){
+    const rival=byId.get(pick.id==='zac-amico'?'luis-j-gomez':'zac-amico')
+    await loadRing([pick,rival].filter(Boolean))
+    if(game.id!=='wrestling'||$('setup').hidden)return
+  }
   if(game.id==='royale'){
     try{await loadCity()}catch{return notify('Could not load the city. Check your connection and try again.')}
     if(game.id!=='royale'||$('setup').hidden)return

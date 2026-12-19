@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {createFighter} from './rig.js'
+import {combatant,warmCut,carryFallback} from './painted.js'
 import {createSpecials} from './specials.js'
 import {createStreet,street} from './street.js'
 
@@ -168,6 +168,7 @@ export async function setupArena(canvas){
       const p=state.players[i],s=shadows[i]
       f.root.position.set(p.x,p.y,0)
       f.update(p,time,state.players[1-i],state.events)
+      if(p.action==='thrown'&&!f.painted&&rigs[1-i]?.painted)carryFallback(f.root,p,state.players[1-i])
       s.position.set(p.x,.014,0)
       s.material.opacity=1/(1+p.y*.7)
       s.scale.setScalar((p.id==='joe-rogan'?.42:1)*(1+p.y*.16))
@@ -215,6 +216,15 @@ export async function setupArena(canvas){
       framing=Math.max(3.85+rise*1.02,(distance+2.72)/camera.aspect)
       targetY=1.39+rise*.55
     }
+    // The drawn vertical suplex reaches above the usual airborne hit box.
+    // Lead the lift, then follow the release so neither skates nor boots
+    // disappear beneath the round clock, even with reduced motion.
+    const lift=rigs.some(f=>f.painted)&&state.players.find(p=>p.action==='throw'&&!tiny(p))
+    if(lift){
+      const open=clamp((lift.frame-7)/10,0,1)*clamp((36-lift.frame)/8,0,1)
+      framing=Math.max(framing,4+open*2.2)
+      targetY=1.42+open*.95
+    }
     if(whip){
       const load=Math.sin(Math.PI*Math.min(1,superMove.frame/20))
       targetY-=.14*load
@@ -236,8 +246,9 @@ export async function setupArena(canvas){
       const solo=motion&&state.phase==='intro'&&state.round===1&&state.age<120
       const onCamera=(!star||star.seat===i)&&(!solo||i===(state.age<64?0:1))
       rig.root.visible=onCamera&&rig.root.visible
-      if(rig.walletProps)rig.walletProps.visible=rig.root.visible
-      shadows[i].visible=onCamera
+      // Jay's idle chain and wallet are already inked into his outfit.
+      if(rig.walletProps)rig.walletProps.visible=rig.root.visible&&(!rig.painted||state.players[i].action==='special')
+      shadows[i].visible=onCamera&&!(rig.paired&&state.players[i].action==='thrown')
     })
     const jumpCut=star||cut||state.phase==='intro'&&(state.age<6||state.age>=64&&state.age<69)
     cut=!!star
@@ -245,6 +256,10 @@ export async function setupArena(canvas){
     cx+=(focus-cx)*follow
     height+=(framing-height)*(framing>height?Math.max(follow,.45):follow)
     cy+=(targetY-cy)*Math.max(.35,follow)
+    if(lift&&lift.frame>=19&&lift.frame<26){
+      height=Math.max(height,6.2)
+      cy=Math.max(cy,2.37)
+    }
     if(star)cy=(tiny(star)?.58:1.83)+star.y
     const shake=motion?force*(contact?.025:.052):0
     const heavy=hit?.move==='special'||hit?.move==='throw'||hit?.type==='ko'
@@ -312,7 +327,11 @@ export async function setupArena(canvas){
   draw.prepare=async players=>{
     const request=++generation,key=players.map(p=>p.id).join('/')
     if(key===pair)return
-    const next=players.map(p=>createFighter(p.id))
+    const next=await Promise.all(players.map(p=>combatant(p.id)))
+    if(next.every(f=>f.painted)){
+      await warmCut(players)
+      for(const f of next)f.paintedOpponent=true
+    }
     const ready=await Promise.all(next.map(f=>f.ready))
     if(request!==generation||!ready.every(Boolean)){
       next.forEach(f=>f.dispose())

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {catalog} from '../public/arcade/catalog.js'
 import {CPU,Session,supports} from '../public/arcade/session.js'
+import {FinishReplay} from '../public/arcade/ring/replay.js'
 import {createArcade} from '../arcade.mjs'
 import {aimDirection} from '../public/arcade/minis/game.js'
 
@@ -257,4 +258,80 @@ test('The server controls the room, seats and finish, including CPU replacement'
   assert.equal(friend.msg.type,'lobby')
   for(const ws of sockets.slice(1,4))arcade.leave(ws)
   assert.equal(arcade.rooms.size,0)
+})
+
+test('A queued rope dive hits an opponent in its lane or leaves a pin window on a miss',()=>{
+  for(const dodge of [false,true]){
+    const run=make('wrestling',2)
+    run.intro=0
+    const [a,b]=run.state.players
+    Object.assign(a,{x:-290,z:-100})
+    Object.assign(b,{x:95,z:dodge?146:-100})
+    run.advance([64,0])
+    run.advance([16,0])
+    const states=new Set()
+    for(let i=0;i<59;i++){
+      run.advance([0,0])
+      states.add(a.action)
+    }
+    assert.ok(states.has('dive'))
+    assert.equal(b.hp,dodge?100:82)
+    assert.equal((dodge?a:b).action,'down')
+    assert.ok(run.state.effects.some(e=>e.word===(dodge?'MISSED!':'FLYING ELBOW!')))
+  }
+})
+
+test('Wrestling replays wrap at six seconds, seek silently and never mutate the live match',()=>{
+  const replay=new FinishReplay(),run=make('wrestling',2)
+  run.intro=0
+  for(let i=1;i<=450;i++){
+    run.advance([0,0])
+    replay.record(run.state,[{tick:i}])
+  }
+  assert.equal(replay.tape.length,360)
+  replay.start()
+  const heard=[]
+  const play=()=>replay.advance(1/60,events=>heard.push(...events.map(e=>e.tick)),false)
+  assert.equal(play().tick,91)
+  assert.equal(play().tick,92)
+  assert.deepEqual(heard,[91,92])
+  const final=run.state.players[0].hp
+  replay.seek(359)
+  assert.equal(play().tick,450)
+  play().players[0].hp=0
+  assert.equal(run.state.players[0].hp,final)
+  replay.seek(6)
+  assert.equal(play().tick,97)
+  assert.deepEqual(heard,[91,92])
+  replay.paused=false
+  for(let i=0;i<360&&replay.playing;i++)play()
+  assert.equal(replay.playing,false)
+  assert.equal(heard.at(-1),450)
+  replay.start()
+  assert.equal(play().tick,91)
+})
+
+test('Zac headlines the open corner and performs his Midnight Suplex without duplicate bookings',()=>{
+  for(const lead of ['zac-amico','luis-j-gomez']){
+    const arcade=createArcade(roster,()=> 'NIGHT',(ws,m)=>{ws.msg=m})
+    const host={bufferedAmount:0}
+    arcade.handle(host,{type:'create',id:'wrestling',count:4,character:lead})
+    assert.equal(host.msg.seats[0].character,lead)
+    assert.equal(host.msg.seats[0].character,lead)
+    assert.equal(host.msg.seats[1].character,lead==='zac-amico'?'luis-j-gomez':'zac-amico')
+    assert.equal(new Set(host.msg.seats.map(p=>p.character)).size,4)
+    arcade.leave(host)
+  }
+  for(const hype of [0,100]){
+    const run=make('wrestling',2,roster.findIndex(p=>p.id==='zac-amico'))
+    run.intro=0
+    const [zac,rival]=run.state.players
+    Object.assign(zac,{x:-80,hype})
+    rival.x=80
+    const events=[]
+    for(let i=0;i<89;i++)events.push(...run.advance([i===0?32:0,0]))
+    assert(events.some(e=>e.word==='Midnight Suplex'))
+    assert.equal(zac.throws,1)
+    assert.equal(rival.hp,hype?76:86)
+  }
 })
