@@ -7,6 +7,8 @@ export const courses={
   city:{name:'Neon City · 12 comics · Solo',count:12,duos:false},
   pairs:{name:'Neon City · 6 duos',count:12,duos:true},
   strip:{name:'Club Row · 8 comics · Solo',count:8,duos:false},
+  metro:{name:'Midnight Metro · 24 comics · Solo',count:24,duos:false},
+  metroPairs:{name:'Midnight Metro · 12 duos',count:24,duos:true},
   stripPairs:{name:'Club Row · 4 duos',count:8,duos:true}
 }
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
@@ -18,7 +20,7 @@ export function inside(x,y,b,r=0){
 
 // Slab intersection also handles grazing, parallel, and very fast projectiles.
 // Return the fraction of the segment that is clear.
-export function ray(map,x,y,dx,dy,pad=0){
+export function ray(map,x,y,dx,dy,pad=0,height=0,rise=0){
   let nearest=1
   const x0=Math.min(x,x+dx)-pad,x1=Math.max(x,x+dx)+pad
   const y0=Math.min(y,y+dy)-pad,y1=Math.max(y,y+dy)+pad
@@ -26,13 +28,21 @@ export function ray(map,x,y,dx,dy,pad=0){
     if(b.x>x1||b.y>y1||b.x+b.w<x0||b.y+b.h<y0)continue
     const ax=dx?(b.x-x-pad)/dx:-Infinity,bx=dx?(b.x+b.w-x+pad)/dx:Infinity
     const ay=dy?(b.y-y-pad)/dy:-Infinity,by=dy?(b.y+b.h-y+pad)/dy:Infinity
-    const lo=Math.max(Math.min(ax,bx),Math.min(ay,by),0)
-    if(lo<nearest&&lo<=Math.min(Math.max(ax,bx),Math.max(ay,by)))nearest=lo
+    let lo=Math.max(Math.min(ax,bx),Math.min(ay,by),0)
+    const hi=Math.min(Math.max(ax,bx),Math.max(ay,by))
+    if(lo>=nearest||lo>hi)continue
+    // Intersect the roof as well as the side when a shot angles down into cover.
+    const top=b.kind==='crate'?64:b.kind==='barrier'?43:b.kind==='car'?53:Infinity
+    if(height+rise*lo>top){
+      if(rise>=0)continue
+      lo=(top-height)/rise
+    }
+    if(lo<nearest&&lo<=hi)nearest=lo
   }
   return nearest
 }
-export function clear(map,a,b,pad=0){
-  return ray(map,a.x,a.y,b.x-a.x,b.y-a.y,pad)===1
+export function clear(map,a,b,pad=0,height=0,rise=0){
+  return ray(map,a.x,a.y,b.x-a.x,b.y-a.y,pad,height,rise)===1
 }
 export function walk(map,p,dx,dy){
   const r=radius
@@ -47,16 +57,16 @@ export function walk(map,p,dx,dy){
 const maps=new Map()
 export function cityMap(small){
   if(maps.has(small))return maps.get(small)
-  const cols=small?3:5,rows=small?3:4
+  const metro=small==='metro',cols=metro?9:small?3:5,rows=metro?7:small?3:4
   const map={w:cols*690+160,h:rows*620+160,blocks:[],lots:[],nodes:[],clubs:[]}
-  const venues=small?{0:'store',2:'stand',4:'mothership',6:'cellar',8:'cave'}:
+  const venues=metro?{10:'cellar',16:'stand',31:'mothership',46:'store',52:'cave'}:small?{0:'store',2:'stand',4:'mothership',6:'cellar',8:'cave'}:
     {0:'cellar',4:'stand',7:'mothership',15:'store',19:'cave'}
   const add=(kind,x,y,w,h,club)=>map.blocks.push({kind,x,y,w,h,club})
   for(let i=0;i<cols*rows;i++){
     const col=i%cols,row=Math.floor(i/cols)
     const x=col*690+425,y=row*620+390
     const club=venues[i]
-    const w=club?436:336+i*133%92,h=club?268:206+i*67%78
+    const w=club?436:metro&&i%4===0?268:336+i*133%92,h=club?268:206+i*67%78
     add(club?'club':'shop',x-w/2,y-h/2,w,h,club)
     if(club)map.clubs.push(map.blocks.at(-1))
     const k=i%2?1:-1
@@ -64,7 +74,7 @@ export function cityMap(small){
     if(i%3===1)add('car',x+230,y-102,61,120)
     else add('barrier',x-289,y-42,25,110)
     if(i%4!==1)add('crate',x-150*k-27,y-240,55,55)
-    add('crate',x+210*k-27,y+163,55,55)
+    if(club!=='store')add('crate',x+210*k-27,y+163,55,55)
     map.lots.push({x,y:y+207,club},{x:x+78*k,y:y-220},{x:x+300*k,y:y+125})
   }
   // Visibility graph around the pavement corners. Precompute the shortest
@@ -86,7 +96,7 @@ export function cityMap(small){
       dist[i*n+j]=d
     }
   }
-  for(let k=0;k<n;k++)for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+  for(let k=0;k<n;k++)for(let i=0;i<n;i++)if(dist[i*n+k]!==Infinity)for(let j=0;j<n;j++){
     const alt=dist[i*n+k]+dist[k*n+j]
     if(alt<dist[i*n+j]){dist[i*n+j]=alt;next[i*n+j]=next[i*n+k]}
   }

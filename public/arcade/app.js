@@ -181,14 +181,16 @@ function library(){
   }
 }
 function howTo(item){
+  if(item.id==='royale'&&matchMedia('(pointer: coarse)').matches)return ['Left stick moves. Right stick aims. Push to the edge to fire.','Drag the street for precision shots. B dashes. C releases a full pulse.']
   return item.howTo.map(actionText)
 }
+const hasStick=id=>['royale','hecklers','wrestling','kart','snowball'].includes(id)
 function guide(item){
   if(['tour','empire'].includes(item.id)&&matchMedia('(pointer:coarse)').matches)
     return [element('span','Tap a choice or let Auto-pick take this turn.')]
   const [left,right,up,down]=keyboard.arcade.map(keyLabel)
   const move=[left,right,up,down].join(' ')
-  const directions=directionLabel(move==='← → ↑ ↓'?'Arrows':move)
+  const directions=directionLabel(move==='← → ↑ ↓'?'Arrows':move,hasStick(item.id))
   return Object.entries(item.controls).map(([key,value])=>{
     const label=element('span')
     const hint=key==='move'?directions:actionLabel(key.toUpperCase())
@@ -292,6 +294,7 @@ function lobby(info){
   preload(cast,stages).then(ok=>{
     if(!ok&&room===info)notify('Some portraits could not load.')
   })
+  if(run)clearInput()
   run=null;music(null)
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
   configure(catalog.get(info.id))
@@ -348,7 +351,7 @@ function connect(command,instant=false){
         if(instant&&m.host){instant=false;send({type:'start'})}
         break
       case 'start':
-        gfx.aimOrigin=null
+        gfx.aimOrigin=null;gfx.eye=null
         $('picker').close()
         run=new Session(catalog,roster,m.config)
         if(run.game.id==='royale')preloadFaces(run.state.players.map(p=>byId.get(p.character)))
@@ -359,6 +362,7 @@ function connect(command,instant=false){
         break
       case 'finish':
         run.done=true
+        clearInput()
         run.state.ranking=m.ranking
         music(run)
         playEvents([{type:'win'}])
@@ -383,6 +387,7 @@ function connect(command,instant=false){
   }
 }
 function leave(){
+  clearInput()
   const old=socket
   run=room=socket=null;busy=false
   old?.close()
@@ -391,17 +396,20 @@ function leave(){
   screen('library')
   history.replaceState(null,'','/arcade/')
 }
-let lastOverlay='',lastDraw=0
+let lastOverlay='',lastDraw=0,lastStaticFrame=null
 function showGameKeys(){
   $('keys').replaceChildren(element('strong','P'+(room.me+1)+' · '+byId.get(room.seats[room.me].character).name),...guide(run.game))
   const {id,controls}=run.game
+  if(id==='royale')$('keys').append(element('span',matchMedia('(pointer:coarse)').matches?'Right stick aims · Push to edge to fire':'Click to aim · Esc releases mouse · Q/E turn'))
   const labels={
     royale:['Fire','Dash','Pulse'],wrestling:['Strike','Grapple','Ropes'],putt:['Putt'],bike:['Gas'],boxing:['Jab','Block'],beans:['Eat'],
     redlight:['Sprint'],rock:['Left','Center','Right'],shootout:['Kick'],hotdogs:['Mustard','Ketchup'],
     lasers:['Hop'],sled:['Tuck'],fruitcake:['Toss'],stack:['Drop'],fishing:['Reel'],claw:['Drop'],
     tug:['Pull','Pull'],monster:[run.participants[room.me].team?'Dash':'Stomp']
   }
-  $('touch').querySelector('.pad').hidden=!controls.move
+  $('aimStick').hidden=id!=='royale'
+  $('joystick').hidden=!controls.move||!hasStick(id)
+  $('touch').querySelector('.pad').hidden=!controls.move||hasStick(id)
   $('touch').querySelectorAll('.keys button').forEach((btn,i)=>{
     const action=controls['abc'[i]]
     btn.hidden=!action
@@ -526,7 +534,9 @@ function paint(now){
   if(run){
     overlay()
     boardMenu()
-    draw(gfx,run,Math.min(.05,(now-lastDraw)/1000))
+    const frozen=run.game.id==='royale'&&(run.intro||run.done)
+    if(!frozen||lastStaticFrame!==run.state)draw(gfx,run,Math.min(.05,(now-lastDraw)/1000))
+    lastStaticFrame=frozen?run.state:null
   }
   lastDraw=now
   requestAnimationFrame(paint)

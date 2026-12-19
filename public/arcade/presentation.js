@@ -124,7 +124,7 @@ export function graphics(canvas,roster){
     if(!sheets.has(id)&&byId.has(id))preloadPoses([byId.get(id)])
     return body(c,id,...args)
   }
-  return {ctx,roster,head:cameo,body:performer,bust,time:0,paintFighter,paintEffect,fighterLook,powerUp,speedLines,drawStage}
+  return {ctx,roster,portrait:id=>faces.get(id)?.image,head:cameo,body:performer,bust,time:0,paintFighter,paintEffect,fighterLook,powerUp,speedLines,drawStage}
 }
 export function draw(g,run,dt){
   g.ctx.save()
@@ -163,7 +163,7 @@ export function still(game,roster,index,course,cast=previewFighters(game,roster,
   const run=new Session(catalog,roster,{id:game.id,seed:index+112,seats,course})
   run.intro=0
   const input=seats.map(()=>CPU)
-  for(let i=0;i<(featured?92:41)&&!run.done;i++)run.advance(input)
+  for(let i=0;i<(game.id==='royale'?0:featured?92:41)&&!run.done;i++)run.advance(input)
   const g=graphics(canvas,roster)
   g.preview=preview
   draw(g,run,0)

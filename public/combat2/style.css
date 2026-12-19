@@ -385,16 +385,3 @@ header{height:44px}
   #rivalInk,#rivalInk[data-focus=right]{top:calc(50% - 32.5vw);bottom:calc(50% - 32.5vw)}
 }
 @media(prefers-reduced-motion:reduce){#rivalInk{display:none}}
-
-/* The macro camera already frames the prop opposite its title. */
-#arena.macro #bill,#arena.macro #bottom,#arena.macro #touch{opacity:0}
-#arena.macro #signature{background:linear-gradient(90deg,transparent 37%,#06041177 72%,#070414bd)}
-#arena.macro #signature :is(aside),#arena.macro #signature::after,#arena.macro #signature::before,
-#arena.macro #signature div::before,#arena.macro #signature div::after{display:none}
-#arena.macro #signature div{inset:50% 4% auto auto;padding:0;width:43%;text-align:left;transform:translateY(-50%) skew(-9deg)}
-#arena.macro #signature small{font-size:1.35vw;color:#ffce77;letter-spacing:.27em;background:none;padding:0 0 .66em}
-#arena.macro #signature strong{font-size:min(9.1vw,16vh);line-height:.99;letter-spacing:-.025em;
- color:#ffda85;background:linear-gradient(#fffdeb,#ffc161 43%,#ff8729 49%,#fff1aa 53%,#fa9833 97%);
- -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
- text-shadow:none;filter:drop-shadow(0 .045em #7e3514) drop-shadow(0 .08em .08em #120717)}
-@media(orientation:portrait){#arena.macro #signature small{font-size:2.1vw}}

@@ -108,6 +108,9 @@ try{
   const code=(await p.textContent('#headline')).split(' ')[1]
   const q=await client()
   await q.goto(base+'/combat2?room='+code)
+  // The entry module awaits the roster before it applies an invite.
+  await q.waitForSelector('#join:not([hidden])')
+  await q.waitForFunction(expected=>document.querySelector('#code').value===expected,code)
   assert.equal(await q.inputValue('#code'),code)
   await q.click('#p1')
   await q.click('[data-fighter=dave-smith]')

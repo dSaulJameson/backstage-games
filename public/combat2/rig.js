@@ -451,13 +451,129 @@ function jersey(parent,kit) {
   return {print:tex,fit:fitShirt(parent,mat,kit)}
 }
 
-function face(parent,kit) {
+// Reserve a strip beside the untouched portrait for the temples, ears and
+// the back of the head. A single sampled hair pixel would smear under yaw.
+// This is one atlas, material and draw at any camera angle.
+function scalpAtlas(image,kit,pixels,border){
+  const {id,seed}=kit
+  const bare=['joe-rogan','bobby-kelly','tom-segura','mike-finoia','aaron-berg','jamar-neighbors'].includes(id)
+  const buzz=['jim-norton','brad-williams','mike-rainey','colum-tyrrell','dru-montana'].includes(id)
+  const hat=['luis-j-gomez','naim-ali','mike-harrington','tim-dillon','bert-kreischer','shawn-gardini','chris-faga',
+    'crack-amico','michael-ridley','jace-avery','dave-attell','krystyna-hutchinson','brendan-schaub'].includes(id)
+  const long=kit.fitted||['rebecca-trent','josh-adam-meyers','felipe-esparza','tj-miller','zac-amico'].includes(id)
+  const scarf=id==='nina-kharoufeh'
+  const w=248,pad=6,left=(image.naturalWidth||image.width)+pad
+  const atlas=document.createElement('canvas')
+  atlas.width=left+w;atlas.height=image.naturalHeight||image.height
+  const c=atlas.getContext('2d')
+  c.drawImage(image,0,0)
+  c.translate(left,0);c.scale(w/256,atlas.height/256)
+  c.beginPath();c.rect(0,0,256,256);c.clip()
+  const skin=new THREE.Color(kit.skin)
+  const hair=new THREE.Color(0,0,0),swatch=new THREE.Color()
+  let count=0
+  for(let r=4;r<=12;r++){
+    const [a,b]=border[r]
+    for(let i=2;i<=8;i++){
+      const at=(r*128+Math.floor(128*(a+(b-a)*i/10)))*4
+      if(pixels[at+3]<208)continue
+      hair.add(swatch.setRGB(pixels[at]/255,pixels[at+1]/255,pixels[at+2]/255,THREE.SRGBColorSpace))
+      count++
+    }
+  }
+  if(count)hair.multiplyScalar((hat?.78:.51)/count)
+  if(scarf)hair.set(0xe4a1c7)
+  if(bare&&id!=='jamar-neighbors')skin.lerp(hair,.63)
+  let rng=seed
+  const rand=()=>((rng=Math.imul(rng,1664525)+1013904223>>>0)/4294967296)
+  const pigment=(color,k)=>swatch.copy(color).multiplyScalar(k).getStyle()
+  const fill=(color,k=1)=>{c.fillStyle=pigment(color,k);c.fillRect(0,0,256,256)}
+  fill(skin,.83)
+  const shade=c.createLinearGradient(0,0,0,256)
+  shade.addColorStop(0,'#fff28959');shade.addColorStop(.48,'#ffae761c');shade.addColorStop(.9,'#3407198a')
+  c.fillStyle=shade;c.fillRect(0,0,256,256)
+  c.save()
+  c.beginPath();c.moveTo(0,0);c.lineTo(256,0)
+  if(long){c.lineTo(256,256);c.lineTo(0,256)}
+  else{
+    c.lineTo(256,177);c.lineTo(224,169);c.quadraticCurveTo(192,199,144,192)
+    c.quadraticCurveTo(91,191,75,138);c.lineTo(57,118);c.lineTo(46,126)
+    c.lineTo(39,74);c.lineTo(0,49)
+  }
+  c.closePath();c.clip()
+  if(!bare){
+    if(buzz)c.globalAlpha=.58
+    fill(hat?new THREE.Color(0x21181b):hair)
+    c.globalAlpha=1
+    for(let i=0;i<540;i++){
+      const x=rand()*272-8,y=rand()*300-44,l=15+rand()*(long?99:35)
+      const d=5+12*sin(x*.2+y*.021)
+      c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x+d,y+l*.4,x-d,y+l*.72,x,y+l)
+      c.lineWidth=rand()*2.5+.3;c.strokeStyle=i%4?'#110a0e44':'#ffdfb52b';c.stroke()
+    }
+  }
+  c.restore()
+  if(hat){
+    c.save()
+    c.beginPath();c.moveTo(0,0);c.lineTo(256,0);c.lineTo(256,129);c.quadraticCurveTo(150,100,0,87);c.closePath();c.clip()
+    fill(hair)
+    for(const color of ['#030309aa','#fffde924']){
+      c.strokeStyle=color;c.lineWidth=color==='#030309aa'?5:2
+      for(let x=12;x<=300;x+=54){
+        c.beginPath();c.moveTo(129,1);c.quadraticCurveTo(x,26,x,130);c.stroke()
+      }
+      c.beginPath();c.moveTo(0,83);c.quadraticCurveTo(150,96,256,124);c.stroke()
+    }
+    c.restore()
+  }
+  if(id==='jamar-neighbors'){
+    c.fillStyle='#811c22'
+    c.beginPath();c.moveTo(111,0);c.lineTo(166,0);c.quadraticCurveTo(161,91,130,147)
+    c.quadraticCurveTo(110,80,111,0);c.fill()
+  }
+  if(!long){
+    c.save();c.translate(67,142);c.rotate(.18)
+    for(const [x,y,a,b,k] of [[0,0,14,26,.31],[1,-1,12,25,.98],[1,-3,9,18,.46],[-3,2,6,12,.98],[2,6,4,8,.54]]){
+      c.beginPath();c.ellipse(x,y,a,b,0,0,tau);c.fillStyle=pigment(skin,k);c.fill()
+    }
+    c.restore()
+  }
+  return {atlas,front:(left-pad)/atlas.width,back:left/atlas.width,span:w/atlas.width,long}
+}
+
+// Back panels of Luis's fitted cap. The short front edge sits inside the
+// portrait, leaving its embroidery and brim untouched from the front.
+function capBack(head,mat){
+  return sculpt(head,mat,(shape,oval,cord)=>{
+    const navy=0x18192a,stitch=0x46435c
+    const panels=[[.055,.20,.14],[.069,.202,.143],[.124,.193,.14],
+      [.176,.18,.123],[.221,.147,.106],[.257,.104,.075],[.281,.054,.045],[.287,.009,.01]]
+    shape(navy,panels.map(([y,x,z])=>[y,x,z,navy,-.034,-.04]),32)
+    for(const a of [0,-.94,.94]){
+      cord(stitch,.003,panels.map(([y,x,z])=>[-.034+x*sin(a),y,-.04-z*cos(a)]),6)
+    }
+    oval(navy,-.034,.29,-.04,.02,.009,.02)
+    const band=y=>Array.from({length:25},(_,i)=>{
+      const a=-1.56+3.12*i/24
+      return [-.034+.202*sin(a),y,-.04-.145*cos(a)]
+    })
+    cord(0x070711,.01,band(.056))
+    cord(stitch,.003,band(.077))
+    // Adjustable strap and brass slide.
+    oval(0x080818,-.034,.087,-.182,.086,.049,.01,24,10)
+    oval(stitch,-.034,.066,-.193,.087,.016,.007)
+    for(let i=-3;i<=3;i++)oval(i===2?gold:navy,-.034+.018*i,.066,-.201,i===2?.009:.004,i===2?.014:.004,.004,7,4)
+  })
+}
+
+function face(parent,kit,portrait) {
   const {id,jay,luis,seed}=kit
   const anchors=features[id]
   const [ex,ey,fx,fy,nx,ny,mx,my,glasses]=anchors||[47,47,71,47,61,61,61,73]
   let loaded
   const ready=new Promise(resolve=>{loaded=resolve})
-  const map=new THREE.TextureLoader().load(art('/fighters/'+id+'.webp'),build,undefined,()=>loaded(false))
+  const map=portrait?new THREE.Texture(portrait):
+    new THREE.TextureLoader().load(art('/fighters/'+id+'.webp'),build,undefined,()=>loaded(false))
   map.colorSpace=THREE.SRGBColorSpace
   const mat=new THREE.MeshStandardMaterial({map,emissiveMap:map,color:0xc7c7c7,emissive:0xa9a9a9,
     alphaTest:.4,roughness:.82})
@@ -477,10 +593,10 @@ function face(parent,kit) {
   head.visible=false
   parent.add(head)
   function build({image}){
-    const height=.569,width=jay?.45:luis?.473:height*image.width/image.height
+    const height=.569,width=jay?.45:luis?.473:height*(image.naturalWidth||image.width)/(image.naturalHeight||image.height)
     // Follow each portrait's silhouette from the jaw to the crown. Keep the
     // projected UVs fixed on the front and wrap the temples around the skull.
-    const rings=60,front=52,back=16,stride=front+back+2
+    const rings=60,front=52,back=22,stride=front+back+2
     const canvas=document.createElement('canvas')
     canvas.width=128;canvas.height=rings+1
     const ctx=canvas.getContext('2d')
@@ -492,34 +608,37 @@ function face(parent,kit) {
       while(h>l&&pixels[(128*r+h)*4+3]<80)h--
       return h>l?[l/128,(h+1)/128]:[.5,.5]
     })
+    const wrap=scalpAtlas(image,kit,pixels,border)
+    map.image=wrap.atlas
+    map.needsUpdate=true
     const positions=[],uv=[],indices=[],tense=[],drop=[],grin=[],lid=[]
     // A three-quarter portrait peaks at the nose, not the middle of the cutout:
     // lean the skull toward it so the near temple and ear fall away in profile.
     const lean=anchors?Math.max(-.05,Math.min(.05,.42*width*(nx/100-.5))):0
     for(let r=0;r<=rings;r++){
       const v=r/rings,y=height*(.5-v),b=100*v
-      const range=border.slice(Math.max(0,r-2),r+3)
-      const left=Math.max(0,Math.min(...range.map(x=>x[0]))-.018)
-      const right=Math.min(1,Math.max(...range.map(x=>x[1]))+.018)
+      const inset=Math.min(.005,(border[r][1]-border[r][0])*.23)
+      const left=border[r][0]+inset,right=border[r][1]-inset
       const round=Math.sqrt(4*v*(1-v))
       for(let i=0;i<stride;i++){
-        // Each side of the shell starts on a seam vertex that shares the
-        // portrait's edge position but samples the hair swatch, so no quad
-        // ever stretches the painted face across the side of the head.
-        const rear=i>front,seam=i===front+1||i===stride-1
-        const theta=seam?(i===stride-1?PI:0):PI*(i-front-1)/back
-        const hem=1-.4*ease(v,.76,1)
-        const t=seam?+(theta===0):rear?.5+.235*hem*cos(theta):i/front
-        const u=left+(right-left)*t,x=width*(u-.5),a=u*100
-        const dome=.211-1.82*(x-lean)*(x-lean)+1.82*lean*lean-1.49*y*y
-        let z=dome
+        const rear=i>front
+        const arc=(i-front-1)/back,theta=PI*arc
+        const t=rear?.5+.5*cos(theta):i/front
+        const u=left+(right-left)*t,a=u*100
+        let x=width*(u-.5)
+        let z=.211-1.82*(x-lean)*(x-lean)+1.82*lean*lean-1.49*y*y
         if(rear){
-          // Keep the painted sideburn/hair colour behind the ear, with a
-          // fuller crown that tucks in toward the nape.
-          if(!seam)z-=(.095+.235*sin(theta))*round*(1.1-.28*ease(v,.42,.95))
-          const swatch=border[Math.min(r,Math.floor(rings*.35))]
-          uv.push(swatch[0]+(swatch[1]-swatch[0])*(.07+.08*sin(theta)),1-Math.min(v,.35))
-        }else uv.push(u,1-v)
+          // From the painted temples, curve around the occiput and taper
+          // towards the nape. Give the unseen ear its own relief in profile.
+          const q=sin(theta)
+          const occiput=.082-(wrap.long?.223:.205)*round+.088*ease(v,.55,.97)
+          const ear=wrap.long?0:Math.exp(-(((arc-.26)/.064)**2+((v-.55)/.104)**2))
+          const half=Math.min(.235,width*.431)*round*(1-.31*ease(v,.61,.95))
+          const surface=Math.min(half*cos(theta)-.013*round,width*(right-.5)-.055*round)
+          x+=(surface-x)*Math.min(1,q*2.9)+.014*ear-.027*round*ease(1-arc,.37,.83)*q
+          z+=(occiput-z)*q
+          uv.push(wrap.back+(.01+.98*arc)*wrap.span,1-v)
+        }else uv.push(u*wrap.front,1-v)
         const bell=(cx,cy,w,h)=>Math.exp(-(((a-cx)/w)**2+((b-cy)/h)**2))
         const f=rear?0:Math.min(1,16*t*(1-t))
         const orbit=bell(ex,ey,9,5)+bell(fx,fy,7,5)
@@ -534,7 +653,7 @@ function face(parent,kit) {
           const crease=bell(mx,my+5,9,2.2),chin=bell(mx,my+10,8,4.5)
           const wing=bell(nx-7,ny+1,3,3)
           z+=f*(.014*brow-(glasses?-.008:.009)*orbit+.019*cheek+.027*bridge+
-            .044*nose+.012*lip-.006*corner+.025*jaw-
+            .031*nose+.012*lip-.006*corner+.025*jaw-
             .013*temple-(glasses?0:.005)*inner-.005*crease+.009*chin-.004*wing)
         }
         positions.push(x,y,z)
@@ -589,17 +708,65 @@ function face(parent,kit) {
     const blink=beat>.955&&action!=='win'?sin(PI*(beat-.955)/.045):0
     weights[3]=action==='ko'?1:Math.max(blink,.66*hit,.3*strike,.24*smile,action==='block'?.22:0)
   }
+  if(portrait)build({image:portrait})
   return {head,ready,express}
 }
 
+// Skin between the collar and the base of the skull. The lower rings are
+// sewn to the shirt, the upper rings move with the nape. A visible throat
+// beneath the chin keeps the jaw clear of the crew neck when looking up.
+function cervical(parent,mat,kit){
+  const width=kit.jay?.18:.164*kit.width,shade=new THREE.Color(kit.skin)
+  const rows=[
+    // Offset above collar, width, depth, weight on skull, ambient occlusion.
+    [-.042,1.035,.83,0,.57],[-.013,.976,.79,0,.89],
+    [.004,.914,.748,0,.94],[.026,.822,.709,.1,.89],
+    [.057,.752,.673,.25,.78],[.087,.745,.68,.4,.64],
+    [.116,.753,.69,.55,.53],[.15,.754,.68,.74,.41],
+    [.185,.714,.63,.9,.32],[.222,.648,.57,1,.24],[.267,.413,.43,1,.19]
+  ]
+  const n=28,sculpted=relief('neck',1,.22,.87,1.12)
+  const mesh=sculpt(parent,mat,(_shape,_oval,_cord,rings)=>{
+    rings(n,rows.length,shade,(j,a)=>{
+      const [dy,rx,rz,t,occlusion]=rows[j]
+      const y=.93+dy,side=sin(a),front=cos(a)
+      // Paired tendons run from behind the ears towards the breastbone.
+      const tendon=Math.exp(-((front-.86+t*.93)**2)/.037)*sin(PI*t)
+      const throat=Math.max(0,front)**12*Math.exp(-((t-.35)**2)/.036)
+      const radius=width*sculpted(y,a)*(1+.093*tendon+.069*throat)
+      return [rx*radius*side,y,rz*radius*front,shade,
+        occlusion*(1+.42*tendon+.15*throat-.26*front)]
+    })
+  })
+  const geom=mesh.geometry,p=geom.attributes.position,rest=p.array.slice()
+  p.setUsage(THREE.DynamicDrawUsage)
+  const pt=V(),relative=new THREE.Quaternion(),offset=V(),center=V()
+  return (torso,head)=>{
+    relative.copy(torso.quaternion).invert()
+    offset.copy(head.position).sub(torso.position).applyQuaternion(relative)
+    relative.multiply(head.quaternion)
+    // Match the axis under the skull without twisting the throat shut
+    // when the shooter turns to either shoulder.
+    center.set(-.032*Math.sign(head.scale.x),-.133,.016).applyQuaternion(relative).add(offset)
+    relative.setFromUnitVectors(up,pt.copy(up).applyQuaternion(relative))
+    for(let j=3;j<rows.length;j++){
+      const t=rows[j][3]
+      for(let i=j*n;i<(j+1)*n;i++){
+        const k=i*3,x=rest[k],y=rest[k+1],z=rest[k+2]
+        pt.set(x,y-1.119,z).applyQuaternion(relative).add(center)
+        p.setXYZ(i,x+(pt.x-x)*t,y+(pt.y-y)*t,z+(pt.z-z)*t)
+      }
+    }
+    p.needsUpdate=true
+    geom.computeVertexNormals()
+  }
+}
+
 function buildTorso(parent,mat,kit){
-  const {jay,luis,skin,top,shirt,accent,detail,width}=kit
+  const {jay,luis,top,shirt,accent,detail,width}=kit
   const print=jersey(parent,kit)
   sculpt(parent,mat,(shape,oval,cord)=>{
     const w=jay?.18:.164*width
-    shape(skin,[[.789,.15],[.918,w,w*.86],[.981,w*.82,w*.74,skin,.036,.028],
-      [1.034,w*.76,w*.6,skin,.051,.065],[1.087,w*.37,w*.36,skin,.05,.069],
-      [1.117,.002,.002,skin,.039,.061]],16,relief('neck',1,1,.8,1.1))
     shape(jay?ink:luis?gold:shirt,[[.89,w*1.58,w*1.22],[.926,w*1.18,w*.95],[.935,w*.95,w*.86]])
     if(luis){
       for(const s of [-1,1]){
@@ -624,7 +791,7 @@ function buildTorso(parent,mat,kit){
       // Sloped shoulder yoke between the neck, sleeve cap and chest.
       for(const side of [-1,1]){
         const cloth=luis?ink:shirt
-        oval(cloth,side*.204*width,.80,-.012,.171*width,.106,.158*width,18,9)
+        oval(cloth,side*(luis?.169:.204)*width,.80,luis?.014:-.012,(luis?.133:.171)*width,.106,(luis?.124:.158)*width,18,9)
         if(luis)cord(gold,.014,[[side*.231,.872,-.097],[side*.25,.89,.013],[side*.265,.859,.094],[side*.273,.801,.142]])
       }
     }
@@ -636,20 +803,6 @@ function buildTorso(parent,mat,kit){
         cord(white,.007,lapel.map(([x,y,z])=>[x,y,z+.019]),6)
       }
       shape(emerald,[[.862,.219,.168],[.923,.191,.149],[.946,.172,.142,white],[.963,.159,.132,emerald]])
-      // Long hair falls behind the collar and comes forward over the jacket.
-      for(const s of [-1,1]){
-        const shade=s<0?0x331917:0x281419
-        shape(shade,[[.56,.003,.002,shade,.17*s,-.017],
-          [.674,.061,.074,shade,.187*s,-.022],[.87,.091,.083,shade,.158*s,.01],
-          [1.057,.094,.079,shade,.126*s+.045,.05],[1.208,.072,.063,shade,.11*s+.073,.065],
-          [1.266,.026,.031,shade,.106*s+.08,.075]])
-        for(let j=0;j<4;j++){
-          const a=j*.012
-          cord(j===2?0x522e21:0x351d1a,.011,[
-            [.068+s*(.127+a),1.18,.076],[.05+s*(.18+a),1.051,.058],
-            [s*(.209+a),.928,.038],[s*(.215+a),.82-.015*j,.056]])
-        }
-      }
     }
     if(top==='hood'||detail==='hood'){
       oval(shirt,0,.861,-.127,.323,.156,.206)
@@ -680,6 +833,30 @@ function buildTorso(parent,mat,kit){
     // Keep the roots under the painted hair, let the free ends catch up
     // with the body when she turns, takes a hit or rolls into a punch.
     const locks=sculpt(parent,mat,(shape,oval,cord)=>{
+      // Long hair falls behind the collar and comes forward over the jacket.
+      for(const s of [-1,1]){
+        const shade=s<0?0x331917:0x281419
+        shape(shade,[[.56,.003,.002,shade,.17*s,-.017],
+          [.674,.061,.074,shade,.187*s,-.022],[.87,.091,.083,shade,.158*s,.01],
+          [1.057,.094,.079,shade,.126*s+.045,.05],[1.208,.072,.063,shade,.11*s+.073,.065],
+          [1.266,.026,.031,shade,.106*s+.08,.075]])
+        for(let j=0;j<4;j++){
+          const a=j*.012
+          cord(j===2?0x522e21:0x351d1a,.011,[
+            [.068+s*(.127+a),1.18,.076],[.05+s*(.18+a),1.051,.058],
+            [s*(.209+a),.928,.038],[s*(.215+a),.82-.015*j,.056]])
+        }
+      }
+      // A shorter inner layer covers the nape between the two outer locks.
+      for(let i=-2;i<=2;i++){
+        const sections=[],c=i%2?0x341918:0x43241e
+        for(let j=0;j<=9;j++){
+          const u=j/9,r=.059*sin(PI*u)**.7+.003
+          sections.unshift([1.205-u*(.54+.059*cos(i*4)),r,r*.53,c,
+            .029*(1-u)+.049*i+.013*sin(i+u*6),-.155-.127*ease(u,.01,.57)])
+        }
+        shape(c,sections,8)
+      }
       // The layers sweep around the collar, over the raised chest and
       // taper into separate ends instead of vanishing inside the jacket.
       for(const s of [-1,1])for(let i=0;i<5;i++){
@@ -703,13 +880,29 @@ function buildTorso(parent,mat,kit){
     position.setUsage(THREE.DynamicDrawUsage)
     const drag=new Float32Array(position.count)
     for(let i=0;i<drag.length;i++)drag[i]=ease(1.05-position.getY(i),0,.79)
-    print.sway=(time,side,tilt)=>{
+    const offset=V(),relative=new THREE.Quaternion(),strand=V()
+    let behind=false
+    print.sway=(time,side,tilt,head,armed)=>{
+      relative.copy(parent.quaternion).invert()
+      offset.copy(head.position).sub(parent.position).applyQuaternion(relative)
+      relative.multiply(head.quaternion)
+      if(armed)relative.setFromUnitVectors(up,strand.copy(up).applyQuaternion(relative))
       for(let i=0;i<drag.length;i++){
-        const x=rest[i*3],u=drag[i],wave=sin(time*5.8+x*10+u*1.3)
-        position.setXYZ(i,x+u*(side+.021*wave),rest[i*3+1]+u*(.016*wave+.08*Math.abs(side)),
-          rest[i*3+2]+u*(.012*wave+tilt))
+        // The nape layer is already on the back side of the collar.
+        const moveBack=armed&&rest[i*3+2]>-.118
+        const x=moveBack?-.82*rest[i*3]:rest[i*3],u=drag[i],wave=sin(time*5.8+x*10+u*1.3)
+        // Once both hands hold a rifle, the hair falls behind the shoulders.
+        const y=rest[i*3+1],z=moveBack?-.066-.83*rest[i*3+2]:rest[i*3+2],root=ease(y,.68,1.14)
+        strand.set(x+(armed?.042:-.047),y-1.252,z+(armed?.049:-.037)).applyQuaternion(relative).add(offset)
+        position.setXYZ(i,x+u*(side+.021*wave)+root*(strand.x-x),
+          y+u*(.016*wave+.08*Math.abs(side))+root*(strand.y-y),
+          z+u*(.012*wave+tilt)+root*(strand.z-z))
       }
       position.needsUpdate=true
+      if(behind!==!!armed){
+        behind=!!armed
+        locks.geometry.computeVertexNormals()
+      }
     }
   }
   return print
@@ -1029,7 +1222,7 @@ function flex(parent,material,c,radii,form){
   }
 }
 
-export function createFighter(id) {
+export function createFighter(id,portrait) {
   const kit=tailoring(id==='jay'?'big-jay-oakerson':id==='luis'?'luis-j-gomez':id)
   const {jay,luis,skin,size,width,height,hips,long,sleeve,seed}=kit
   const root=new THREE.Group(), rig=new THREE.Group(), torso=new THREE.Group()
@@ -1041,7 +1234,11 @@ export function createFighter(id) {
   const mat=stageMaterial({vertexColors:true,roughness:.68})
   const {print,fit,sway}=buildTorso(torso,mat,kit)
   const pelvis=buildHips(rig,mat,kit)
-  const {head,ready,express}=face(rig,kit)
+  const {head,ready,express}=face(rig,kit,portrait)
+  const cap=luis?capBack(head,mat):null
+  if(cap){cap.position.set(.007,-.01,.036);cap.scale.x=.927}
+  const joinNeck=cervical(torso,mat,kit)
+  const nape=V(-.032,-.133,.016),pivotOffset=V()
   const knee=luis?[.111,.121,.115,.103,.101,.098,.095,.096,.101,.106,.096]:
     [.13,.142,.144,.135,.133,.13,.129,.131,.136,.141,.132].map(r=>r*(jay?1:hips*.909))
   const elbow=long?[.124,.129,.128,.117,.115,.113,.114,.117,.12,.125,.119]:
@@ -1173,18 +1370,34 @@ export function createFighter(id) {
     pelvis.rotation.set(0,.5-.21*reach+act.hipTurn+(roundhouse?.92*sin(pivot):0),.06*chamber-.055*reach)
     if(whip)pelvis.rotation.y+=(whip.hipTurn-pelvis.rotation.y)*whip.weight
     fit(pelvis)
-    sway?.(time,-.103*reach+.13*hit-.096*run+.09*kick-.065*air,.04*hit+.035*reach+.018*air)
-    head.position.copy(local(.066+.03*guard,1.216-.035*guard+.036*salute,.07))
-    head.position.x-=fall*.132
-    head.position.z+=.023
+    head.rotation.order='XYZ'
     head.rotation.set(-.038+.07*guard,.05+sin(bob*.6)*.03-.082*wind+act.yaw,
-      -.095+tilt*.44+.24*hit-.12*guard+.07*taunt-.064*wind+.017*sin(bob)+fall*.19+dizzy*.34+launched*.42+act.chin)
+      -.076+tilt*.54+.126*hit-.12*guard+.07*taunt-.064*wind+.017*sin(bob)+fall*.19+dizzy*.34+launched*.42+act.chin)
     if(whip){
       head.rotation.z+=(whip.chin-head.rotation.z)*whip.weight
       head.rotation.y+=.08*whip.crack-.08*whip.load
     }
     if(caught)head.rotation.z+=.156*caught.drag-.15*caught.brake
     head.rotation.z-=.095*deflect
+    // The street camera can orbit a shooter. Turn the gaze down the
+    // barrel, mirroring the three-quarter likeness on the far shoulder.
+    const angle=p.armed?Math.atan2(p.viewSide??1,p.viewForward||0):0
+    // Hold the previous shoulder in a narrow cone to avoid flipping
+    // back and forth as a stationary shooter tracks a moving target.
+    const faceSide=!p.armed?1:Math.abs(Math.sin(angle))<.19?Math.sign(head.scale.x):Math.sign(angle)
+    head.scale.x=faceSide*Math.abs(head.scale.x)
+    if(cap)cap.visible=!!p.armed
+    if(p.armed){
+      const profile=Math.abs(angle)>2.5?.81-.27*ease(Math.abs(angle),2.51,2.95):
+        Math.min(.81,angle*faceSide+.095)
+      head.rotation.set(-.07,.5*PI+faceSide*(-profile+.02*sin(bob)),
+        faceSide*(.32*tilt+.13*hit),'ZXY')
+    }
+    // Rotate around the joint behind the ear rather than the portrait centre.
+    head.position.copy(local(.009+.016*guard,1.119-.018*guard+.012*salute,.042))
+      .sub(pivotOffset.set(nape.x*faceSide,nape.y,nape.z).applyQuaternion(head.quaternion))
+    joinNeck(torso,head)
+    sway?.(time,-.103*reach+.13*hit-.096*run+.09*kick-.065*air,.04*hit+.035*reach+.018*air,head,p.armed)
     for(const limb of limbs){
       const {side,thigh,shin,shoe,upper,lower,fist}=limb
       const near=side===1
@@ -1330,11 +1543,13 @@ export function createFighter(id) {
         wrist.lerp(local(near?.065-tap:.335+tap,.913+.038*cos(u*PI*16),near?.492:.36),salute)
       }
       if(grip)wrist.lerp(V(...grip.wrists[+near]),grip.weight)
+      // Both grips stay fixed on the same weapon as the shoulders move.
+      if(p.armed)wrist.set(shift+(near?.48:.92),h+.52,.11)
       const pole=V(near?-.57-.42*loose:-.57+.54*loose,-1,side*.35)
       if(whip&&near)pole.lerp(V(-.96,-.61,.82),whip.weight)
       const elbow=joint(shoulder,wrist,pole,.476,.481)
       if(fall)elbow.lerp(V(.153-floorGap,near?1.49:1.62,.55*side),fall)
-      if(!near)elbow.lerp(shoulder.clone().lerp(wrist,.52),.95*reach)
+      if(!near&&!p.armed)elbow.lerp(shoulder.clone().lerp(wrist,.52),.95*reach)
       const aim=wrist.clone().sub(elbow).normalize()
       const cuff=wrist.clone().addScaledVector(aim,-.08)
       bone(upper,shoulder,elbow)
@@ -1362,5 +1577,6 @@ export function createFighter(id) {
     }
     root.removeFromParent()
   }
-  return {root,hand:limbs[0].fist,foot:limbs[0].shoe,shoes:limbs.map(l=>l.shoe),...mounts,update,ready,dispose}
+  return {root,hand:limbs[0].fist,triggerHand:limbs[1].fist,foregripHand:limbs[0].fist,
+    foot:limbs[0].shoe,shoes:limbs.map(l=>l.shoe),...mounts,update,ready,dispose}
 }

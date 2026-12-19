@@ -1,10 +1,11 @@
+import {lookWord,stickWord} from './royale/look.js'
 import {keyboard,keyLabel} from '../keyboard.js'
 
 // Only the local display knows the player's device and saved bindings.
 // Keep action IDs in the simulation and resolve them at paint time.
 let device = globalThis.matchMedia?.('(pointer:coarse)').matches ? 'touch' : 'keyboard'
-export function directionLabel(keys){
-  return device==='pad'?'Stick':device==='touch'?'D-pad':keys
+export function directionLabel(keys,analog=false){
+  return device==='pad'?'Stick':device==='touch'?analog?'Stick':'D-pad':keys
 }
 export function actionLabel(action,mode=device,bindings=keyboard.arcade){
   const index='ABC'.indexOf(action)
@@ -39,7 +40,51 @@ export function controls(active,send,royale=()=>null){
   const held=new Map()
   const field=document.getElementById('field')
   let pad=0,prev=0,pointer=null,stick=0,lastAim=-Infinity
-  let blurred=false,waitForNeutral=false
+  let blurred=false,waitForNeutral=false,previousPoll=0
+  const turning=new Set()
+  // Capture each thumb separately. Releasing a stick never cancels the other.
+  function bindStick(id){
+    const el=document.getElementById(id)
+    const state={x:0,y:0,id:null,rest(){
+      state.id=null;state.x=state.y=0
+      if(!el)return
+      el.firstElementChild.style.transform=''
+      el.classList.remove('firing')
+    }}
+    if(!el)return state
+    const move=e=>{
+      if(e.pointerId!==state.id||!active())return
+      const box=el.getBoundingClientRect(),reach=box.width*.36
+      const x=e.clientX-box.left-box.width*.5,y=e.clientY-box.top-box.height*.5
+      const len=Math.hypot(x,y),limit=Math.max(len,reach)
+      state.x=len>reach*.15?x/limit:0
+      state.y=len>reach*.15?y/limit:0
+      el.firstElementChild.style.transform='translate('+state.x*reach+'px,'+state.y*reach+'px)'
+      el.classList.toggle('firing',id==='aimStick'&&len>reach*.74)
+      publish()
+    }
+    el.onpointerdown=e=>{
+      if(!active()||blurred||state.id!==null)return
+      e.preventDefault()
+      state.id=e.pointerId
+      el.setPointerCapture(state.id)
+      using('touch')
+      move(e)
+    }
+    el.onpointermove=move
+    el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{
+      if(e.pointerId!==state.id)return
+      state.rest();publish()
+    }
+    return state
+  }
+  const movement=bindStick('joystick'),look=bindStick('aimStick')
+  function rotate(x,y){
+    const view=royale()?.eye
+    if(!view)return
+    view.yaw+=x
+    view.pitch=Math.max(-1,Math.min(1,view.pitch-y))
+  }
   function releasePointer(){
     const id=pointer?.id
     pointer=null
@@ -49,8 +94,20 @@ export function controls(active,send,royale=()=>null){
     if(!active()||blurred)return
     let next=pad
     for(const button of held.values())next|=button
-    const origin=royale()?.aimOrigin
-    if(origin&&pointer){
+    const origin=royale()?.aimOrigin,eye=royale()?.eye
+    const {x:mx,y:my}=movement
+    if(!eye&&(mx||my)){
+      const threshold=Math.hypot(mx,my)*.38
+      if(Math.abs(mx)>threshold)next|=mx>0?2:1
+      if(Math.abs(my)>threshold)next|=my>0?8:4
+    }
+    if(eye){
+      if(Math.hypot(look.x,look.y)>.74)next|=16
+      const assist=!!(next&16)&&!pointer
+      if(mx||my)next=(next&112)|stickWord(eye.yaw,eye.pitch,assist,mx,my)
+      else next|=lookWord(eye.yaw,eye.pitch,assist)
+      if(pointer)next|=16
+    }else if(origin&&pointer){
       const aim=fieldPoint(field,pointer.x,pointer.y)
       if(aim)next|=aimedShot(aim.x-origin.x,aim.y-origin.y)
     }else if(origin)next|=stick
@@ -60,7 +117,7 @@ export function controls(active,send,royale=()=>null){
       // stops moving. A fixed cursor tracks a walking fighter the same way.
       if(next>>8){
         const now=performance.now()
-        if(prev>>8&&!((next^prev)&127)&&now-lastAim<1000/30)return
+        if(prev>>8&&!((next^prev)&((1<<30)|127))&&now-lastAim<1000/30)return
         lastAim=now
       }
       for(const b of document.querySelectorAll('[data-mask]'))b.classList.toggle('held',!!(next&+b.dataset.mask))
@@ -72,24 +129,51 @@ export function controls(active,send,royale=()=>null){
     const at=fieldPoint(field,e.clientX,e.clientY)
     if(!at||at.x<0||at.x>1280||at.y<0||at.y>720)return
     e.preventDefault()
-    field.setPointerCapture(e.pointerId)
+    if(document.pointerLockElement!==field)field.setPointerCapture(e.pointerId)
+    if(royale()?.eye&&e.pointerType==='mouse'&&document.pointerLockElement!==field){
+      // Click to capture. Drag-to-turn still works if capture is unavailable.
+      try{field.requestPointerLock?.()?.catch(()=>{})}catch{}
+    }
     pointer={id:e.pointerId,x:e.clientX,y:e.clientY}
     using(e.pointerType==='touch'?'touch':'keyboard')
     publish()
   })
   field.addEventListener('pointermove',e=>{
+    if(document.pointerLockElement===field)return
     if(pointer?.id!==e.pointerId)return
+    if(royale()?.eye){
+      const gain=(e.pointerType==='touch'?4.6:3.1)/Math.max(200,field.getBoundingClientRect().width)
+      rotate((e.clientX-pointer.x)*gain,(e.clientY-pointer.y)*gain)
+    }
     pointer.x=e.clientX
     pointer.y=e.clientY
   })
+  document.addEventListener('mousemove',e=>{
+    if(active()&&document.pointerLockElement===field)rotate(e.movementX*.0026,e.movementY*.0026)
+  })
+  document.addEventListener('pointerlockchange',()=>{
+    if(document.pointerLockElement!==field&&pointer){releasePointer();publish()}
+  })
   for(const kind of ['pointerup','pointercancel','lostpointercapture'])field.addEventListener(kind,e=>{
+    if(kind==='lostpointercapture'&&document.pointerLockElement===field)return
     if(pointer?.id!==e.pointerId)return
     releasePointer()
     publish()
   })
   for(const kind of ['keydown','keyup'])window.addEventListener(kind,e=>{
+    if(kind==='keydown'&&e.code==='Escape'&&document.pointerLockElement===field){
+      document.exitPointerLock()
+      return
+    }
     const index=keyboard.arcade.indexOf(e.code)
-    if(index<0||!active())return
+    if(!active())return
+    if(index<0){
+      if(royale()?.eye&&['KeyQ','KeyE'].includes(e.code)){
+        if(kind==='keydown')turning.add(e.code)
+        else turning.delete(e.code)
+      }
+      return
+    }
     if(kind==='keydown'&&(e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')))return
     if(kind==='keydown')using('keyboard')
     e.preventDefault()
@@ -99,6 +183,9 @@ export function controls(active,send,royale=()=>null){
   })
   const reset=()=>{
     releasePointer()
+    turning.clear()
+    movement.rest();look.rest()
+    if(document.pointerLockElement===field)document.exitPointerLock()
     waitForNeutral=waitForNeutral||!!stick
     stick=0;lastAim=-Infinity
     held.clear();pad=0;prev=0
@@ -108,6 +195,8 @@ export function controls(active,send,royale=()=>null){
   window.addEventListener('blur',()=>{blurred=true;reset()})
   window.addEventListener('focus',()=>{blurred=false})
   window.addEventListener('keymapchange',reset)
+  window.addEventListener('orientationchange',reset)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()})
   for(const b of document.querySelectorAll('[data-mask]')){
     b.onpointerdown=e=>{
       if(!active())return
@@ -135,6 +224,8 @@ export function controls(active,send,royale=()=>null){
     }
   }
   function poll(){
+    const now=performance.now(),dt=Math.min(.08,(now-previousPoll)/1000)
+    previousPoll=now
     if(active()&&!blurred){
       const p=navigator.getGamepads&&Array.from(navigator.getGamepads()).find(Boolean)
       const hit=i=>p?.buttons[i]?.pressed
@@ -146,7 +237,13 @@ export function controls(active,send,royale=()=>null){
       const previousStick=stick
       const aiming=Math.hypot(rx,ry)>(stick?.25:.36)
       if(!aiming)waitForNeutral=false
-      stick=aiming&&!waitForNeutral&&royale()?.aimOrigin?aimedShot(rx,ry):0
+      if(royale()?.eye){
+        const turn=Number(turning.has('KeyE'))-Number(turning.has('KeyQ'))
+        rotate(turn*dt*2.7+look.x*Math.abs(look.x)*dt*3.2,look.y*Math.abs(look.y)*dt*1.9)
+        if(aiming&&!waitForNeutral)rotate(rx*dt*3.5,ry*dt*2.4)
+        if(hit(7))pad|=16
+        stick=aiming&&!waitForNeutral?1:0
+      }else stick=aiming&&!waitForNeutral&&royale()?.aimOrigin?aimedShot(rx,ry):0
       if(!pointer&&((pad&&pad!==previous)||(stick&&!previousStick)))using('pad')
       publish()
     }else if(pointer||stick)reset()

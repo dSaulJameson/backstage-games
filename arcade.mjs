@@ -1,3 +1,4 @@
+import {isLook} from './public/arcade/royale/look.js'
 import {randomInt} from 'node:crypto'
 import {catalog} from './public/arcade/catalog.js'
 import {CPU,Session,supports} from './public/arcade/session.js'
@@ -82,9 +83,9 @@ export function createArcade(roster,codeFor,send){
     if(m.type==='input'){
       // Royale alone carries a quantized direction above the seven controls.
       // Never accept a CPU sentinel or a board choice from the wire.
-      const aimed=Number.isInteger(m.value)&&r.game.id==='royale'&&m.value>=256&&m.value<257*256&&!(m.value&128)&&!!(m.value&16)
+      const aimed=Number.isInteger(m.value)&&r.game.id==='royale'&&(isLook(m.value)||m.value>=256&&m.value<257*256&&!(m.value&128)&&!!(m.value&16))
       if(r.session&&Number.isInteger(m.value)&&m.value>=0&&(m.value<CPU||aimed)){
-        if(aimed)ws.player.aim=m.value&~255
+        if(aimed&&(m.value&16))ws.player.aim=m.value&~112
         ws.player.taps|=m.value&~ws.player.mask&112
         ws.player.mask=m.value
       }
@@ -122,7 +123,7 @@ export function createArcade(roster,codeFor,send){
       try{
         const masks=r.seats.map(p=>{
           // Auto-pick is identical to the C button for all peers.
-          const m=!p.socket?CPU:p.choice==='auto'?64:p.choice!=null?CPU+1+p.choice:p.mask|p.taps|((p.taps&16)&&!(p.mask&16)?p.aim:0)
+          const m=!p.socket?CPU:p.choice==='auto'?64:p.choice!=null?CPU+1+p.choice:((p.taps&16)&&!(p.mask&16)&&p.aim?(p.mask&112)|p.aim:p.mask)|p.taps
           p.aim=p.taps=0;p.choice=null
           return m
         })

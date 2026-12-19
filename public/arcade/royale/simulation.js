@@ -23,7 +23,7 @@ function cue(s,p,type,fields={}){
 }
 export function create({participants,rng,roster,course}){
   const track=Object.hasOwn(courses,course)?courses[course]:courses.city
-  const map=cityMap(track.count===8)
+  const map=cityMap(track.count===24?'metro':track.count===8)
   const used=new Set(participants.map(p=>p.character))
   const pool=shuffle(roster.filter(f=>!used.has(f.id)),rng)
   const names=new Map(roster.map(f=>[f.id,f.shortName||f.name]))
@@ -34,10 +34,11 @@ export function create({participants,rng,roster,course}){
   const players=Array.from({length:track.count},(_,index)=>{
     const member=participants[index],team=track.duos?index>>1:index
     const spawn=rosterSpots[team]
+    const side=spawn.x>map.w/2?1:-1
     const character=member?.character??(pool.pop()||roster[index%roster.length]).id
     return {index,team,character,name:names.get(character),skill:member?.skill??.44+.32*rng(),
-      x:spawn.x+(track.duos?(index%2?37:-37):0),y:spawn.y,aim:spawn.x>map.w/2?Math.PI:0,
-      vx:0,vy:0,walk:0,hp:200,maxHp:200,shield:0,kills:0,damage:0,alive:true,
+      x:spawn.x+side*251+(track.duos?(index%2?37:-37):0),y:spawn.y+117,aim:side>0?Math.PI+.53:-.53,
+      pitch:0,vx:0,vy:0,walk:0,hp:200,maxHp:200,shield:0,kills:0,damage:0,alive:true,
       fire:0,hurt:0,dash:0,dashCd:0,boost:0,charge:52,weapon:'pistol',ammo:12,load:0,cool:0,ai:{wait:0}}
   })
   const center={x:map.w/2,y:map.h/2}
@@ -51,10 +52,11 @@ export function create({participants,rng,roster,course}){
       ['med','shield','smg','rifle','med','shield','scatter'][Math.floor(rng()*7)]
     loot.push({x,y,type})
   }
+  const limit=track.count===24?170*60:track.count===8?84*60:115*60
   const zone={...center,r:Math.hypot(center.x,center.y),start:Math.hypot(center.x,center.y),
-    tx:finish.x,ty:finish.y,phase:0,remaining:0}
+    tx:finish.x,ty:finish.y,phase:0,remaining:Math.ceil(.12*limit/60)}
   return {track,map,players,loot,zone,rng,tick:0,events:[],bullets:[],fx:[],feed:[],seats:participants.length,
-    finished:false,ranking:[],champion:null,limit:track.count===8?84*60:115*60}
+    finished:false,ranking:[],champion:null,limit}
 }
 function enemy(s,p){
   let target=null,best=Infinity
@@ -140,28 +142,38 @@ function damage(s,p,q,amount,kind){
   cue(s,q,'down')
   if(kind!=='zone')s.loot.push({x:q.x,y:q.y,type:q.weapon==='pistol'?'med':q.weapon})
 }
-function fire(s,p){
+function fire(s,p,input){
   const gun=guns[p.weapon]
   p.cool=gun.delay;p.fire=6
   if(!--p.ammo)p.load=gun.load
+  let yaw=p.aim,pitch=input.pitch??0
+  if(input.assist){
+    let best=.4
+    for(const q of s.players){
+      if(q.team===p.team||!q.alive)continue
+      const a=aimAt(p,q,.88),diff=Math.abs(Math.atan2(Math.sin(a-p.aim),Math.cos(a-p.aim)))
+      if(diff<best&&clear(s.map,p,q,0,77,-18)){best=diff;yaw=a;pitch=Math.atan2(-18,distance(p,q))}
+    }
+  }
   const n=p.weapon==='scatter'?2:0
   cue(s,p,'gun',{weapon:p.weapon})
   for(let i=-n;i<=n;i++){
-    const angle=p.aim+gun.spread*(i+(s.rng()-.5)*(n?.28:1))
+    const angle=yaw+gun.spread*(i+(s.rng()-.5)*(n?.28:1))
     const dx=Math.cos(angle),dy=Math.sin(angle)
-    s.bullets.push({type:p.weapon,x:p.x,y:p.y,dx,dy,age:0,gun,owner:p.index,left:gun.range})
+    s.bullets.push({type:p.weapon,x:p.x,y:p.y,dx,dy,height:input.pitch==null?55:77,slope:Math.tan(pitch),age:0,gun,owner:p.index,left:gun.range})
   }
 }
 function updatePlayer(s,p,input){
   for(const k of ['cool','fire','hurt','dash','dashCd','boost'])if(p[k])p[k]--
   if(p.load&&!--p.load)p.ammo=guns[p.weapon].mag
   p.charge=Math.min(100,p.charge+.055)
+  if(input.pitch!==undefined)p.pitch=input.pitch
   const l=Math.max(1,Math.hypot(input.mx||0,input.my||0))
   const mx=(input.mx||0)/l,my=(input.my||0)/l
   if(input.b&&!p.dashCd){
     p.dash=10;p.dashCd=126
-    p.vx=(mx||my?mx:Math.cos(p.aim))*666
-    p.vy=(mx||my?my:Math.sin(p.aim))*666
+    p.vx=(mx||my?mx:Math.cos(input.aim??p.aim))*666
+    p.vy=(mx||my?my:Math.sin(input.aim??p.aim))*666
     cue(s,p,'dash')
   }
   if(!p.dash){
@@ -184,7 +196,7 @@ function updatePlayer(s,p,input){
       for(let i=0;i<6;i++)walk(s.map,q,Math.cos(a)*11,Math.sin(a)*11)
     }
   }
-  if((input.aHeld||input.a)&&!p.cool&&!p.load&&!p.dash)fire(s,p)
+  if((input.aHeld||input.a)&&!p.cool&&!p.load&&!p.dash)fire(s,p,input)
   for(let i=s.loot.length-1;i>=0;i--){
     const l=s.loot[i]
     if(Math.abs(p.x-l.x)>39||distance(p,l)>39||!clear(s.map,p,l))continue
@@ -208,7 +220,8 @@ function advanceBullet(s,b){
   // Sweep the first shot from the grip, so firing into nearby cover cannot
   // teleport a round through it. Always test the nearest intersection first.
   const len=Math.min(b.left,b.gun.speed/60+(b.age===0?48:0))
-  let reach=ray(s.map,b.x,b.y,b.dx*len,b.dy*len)*len
+  let reach=ray(s.map,b.x,b.y,b.dx*len,b.dy*len,0,b.height,b.slope*len)*len
+  if(b.slope<0)reach=Math.min(reach,-b.height/b.slope)
   let target
   for(const q of s.players){
     if(!q.alive||q.team===p.team||q.dash>4)continue
@@ -216,11 +229,12 @@ function advanceBullet(s,b){
     const along=dx*b.dx+dy*b.dy,across=dx*b.dy-dy*b.dx
     if(Math.abs(across)>23||along<0)continue
     const hit=Math.max(0,along-Math.sqrt(Math.max(0,529-across*across)))
-    if(hit<reach){target=q;reach=hit}
+    const h=b.height+b.slope*hit
+    if(h>=0&&h<=94&&hit<reach){target=q;reach=hit}
   }
-  b.x+=reach*b.dx;b.y+=reach*b.dy;b.left-=reach;b.age++
+  b.x+=reach*b.dx;b.y+=reach*b.dy;b.height+=reach*b.slope;b.left-=reach;b.age++
   if(target)damage(s,p,target,b.gun.damage,'bullet')
-  else if(reach<len)cue(s,p,'wall',{x:b.x,y:b.y})
+  else if(reach<len)cue(s,p,'wall',{x:b.x,y:b.y,height:b.height})
   return reach===len&&b.left>0
 }
 function finish(s){
@@ -232,7 +246,7 @@ function finish(s){
   s.winners=order.filter(p=>p.place===1).map(p=>p.index)
   const seats=order.filter(p=>p.index<s.seats).sort((a,b)=>a.place-b.place)
   const placed=[...new Set(seats.map(p=>p.place))]
-  s.ranking=seats.map(p=>({index:p.index,place:placed.indexOf(p.place)+1,stat:p.kills+' KOs · '+p.damage+' damage',overall:p.place}))
+  s.ranking=seats.map(p=>({index:p.index,place:placed.indexOf(p.place)+1,stat:p.kills+(p.kills===1?' KO · ':' KOs · ')+p.damage+' damage',overall:p.place}))
 }
 export function step(s,inputs){
   if(s.finished)return

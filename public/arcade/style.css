@@ -236,3 +236,39 @@ dialog::backdrop{background:#080514de}
   #boardMenu button:not(.auto){padding:7px}
   #boardMenu{touch-action:pan-y;overscroll-behavior:contain}
 }
+/* A thumb can leave the ring while the other hand continues aiming. */
+.thumbstick{display:none}
+@media(pointer:coarse){
+  .thumbstick:not([hidden]){
+    pointer-events:auto;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;
+    position:relative;display:grid;place-items:center;
+    width:clamp(104px,15vw,142px);aspect-ratio:1;border-radius:50%;
+    background:radial-gradient(circle,#1514269c 41%,#0c0c20bc 42% 64%,#b2e9ff55 65% 66%,#10142c8c 67%);
+    box-shadow:inset 0 0 0 2px #bdefff88,0 3px 10px #01041688;
+  }
+  .thumbstick::before{content:"";position:absolute;inset:9%;border:2px dashed #b9e3f977;border-radius:50%}
+  .thumbstick span{pointer-events:none;width:44%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 22%,#5289ad,#192941 70%);
+    box-shadow:inset 0 0 0 2px #c2f8ff,inset 0 0 0 5px #59e5ff3a,0 5px 9px #020621aa}
+  .thumbstick:active span{box-shadow:inset 0 0 0 2px #fff9c8,0 0 14px #68ecff}
+  #monitor #touch .pad[hidden]{display:none}
+  @media(orientation:landscape){#touch{padding-inline:max(env(safe-area-inset-left),10px) max(env(safe-area-inset-right),10px)}}
+}
+@media(pointer:coarse){
+  #aimStick{margin-left:auto;background:radial-gradient(circle,#4223138c 41%,#23182dcc 42% 64%,#ffd852bb 65% 66%,#1e102088 67%)}
+  #aimStick span{background:radial-gradient(circle at 40% 20%,#bf8d49,#463125 70%);box-shadow:inset 0 0 0 2px #ffda85,0 4px 12px #08071888}
+  #aimStick span::before{content:"";display:block;position:absolute;inset:29%;border:2px solid #fff4c8;border-radius:50%}
+  #aimStick span{position:relative}
+  #aimStick.firing span{background:#ef6333;box-shadow:inset 0 0 0 2px white,0 0 14px #ff8336}
+  #monitor[data-gameplay=royale] #touch .keys{margin:0}
+  @media(orientation:landscape){
+    #monitor[data-gameplay=royale] #touch .keys{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:clamp(114px,16vw,154px)}
+    #monitor[data-gameplay=royale] #touch .keys button{width:clamp(38px,6vw,54px)}
+    #monitor[data-gameplay=royale]~.tools #keys span:last-child{display:none}
+  }
+  @media(orientation:portrait){
+    #monitor[data-gameplay=royale] #touch{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 5px}
+    #monitor[data-gameplay=royale] #touch .keys{grid-column:1 / -1;justify-content:center;gap:14px}
+    #monitor[data-gameplay=royale] #touch .keys button{width:clamp(56px,16vw,68px)}
+    #monitor[data-gameplay=royale] .thumbstick{width:clamp(110px,34vw,154px)}
+  }
+}

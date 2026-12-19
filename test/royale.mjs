@@ -6,6 +6,7 @@ import {catalog} from '../public/arcade/catalog.js'
 import {CPU,Session} from '../public/arcade/session.js'
 import {arcadeTrack} from '../public/arcade/soundtrack.js'
 import {cityMap,clubs,courses,inside,radius,ray,walk} from '../public/arcade/royale/map.js'
+import {isLook,lookWord,stickWord} from '../public/arcade/royale/look.js'
 import {guns} from '../public/arcade/royale/simulation.js'
 
 const roster=JSON.parse(readFileSync(new URL('../roster.json',import.meta.url)))
@@ -21,7 +22,7 @@ test('every district has the five clubs and clear spawns, storm centers and pick
   for(const [course,track] of Object.entries(courses)){
     for(let seed=1;seed<=8;seed++){
       const {state:s,seats}=make(course,1+seed%4,seed)
-      assert.equal(s.map,cityMap(track.count===8))
+      assert.equal(s.map,cityMap(track.count===24?'metro':track.count===8))
       assert.deepEqual(new Set(s.map.clubs.map(b=>b.club)),new Set(Object.keys(clubs)))
       assert.equal(s.players.length,track.count)
       assert.equal(new Set(s.players.map(p=>p.character)).size,track.count)
@@ -191,6 +192,50 @@ function room(id,course='city'){
   const input=value=>server.handle(a,{type:'input',value})
   return {a,b,server,run,input}
 }
+
+test('first person turns independently of the trigger and strafes relative to the camera',()=>{
+  const run=lane(),p=run.state.players[0]
+  const right=lookWord(Math.PI/2,0)
+  run.advance([right|4,0,0,0])
+  assert.equal(p.aim,Math.PI/2)
+  assert.equal(p.x,200)
+  assert.ok(p.y>280)
+  run.advance([right|2,0,0,0])
+  assert.ok(p.x<200)
+  assert.equal(p.ammo,12)
+  assert.ok(!isLook(right|CPU)&&!isLook(2**30)&&!isLook(-1))
+})
+
+test('mobile thumbstick scales movement independently of yaw and action buttons',()=>{
+  for(const speed of [.2,.49,.68,.96]){
+    const run=lane(),p=run.state.players[0]
+    run.advance([stickWord(0,0,false,0,-speed)|16,0,0,0])
+    assert.equal(p.ammo,11)
+    assert.equal(p.y,280)
+    assert.equal(p.vx,182*(Math.floor(speed*4)+1)/4)
+    run.advance([lookWord(0,0),0,0,0])
+    assert.equal(p.vx,0)
+  }
+})
+
+test('aim height decides whether a bullet hits a player or clears low cover',()=>{
+  for(const [pitch,hit] of [[0,true],[1,false],[-1,false]]){
+    const run=lane(),q=run.state.players[1]
+    run.state.map.blocks.push({kind:'crate',x:233,y:260,w:24,h:40})
+    for(let i=0;i<7;i++)run.advance([lookWord(0,pitch)|(i?0:16),0,0,0])
+    assert.equal(q.hp<q.maxHp,hit)
+    assert.equal(ray(run.state.map,200,280,100,0,0,77,-26),.5)
+  }
+})
+
+test('a tap between ticks keeps the direction at the moment of fire',()=>{
+  const {a,server,input}=room('royale')
+  const shot=lookWord(1,.2)|16,turned=lookWord(2,-.3)
+  input(shot);input(turned);server.tick()
+  assert.equal(a.msg[0],shot)
+  server.tick()
+  assert.equal(a.msg[0],turned)
+})
 
 test('server validates the aim field, preserves short taps, and keeps aim out of other games',()=>{
   const {a,b,server,run,input}=room('royale')

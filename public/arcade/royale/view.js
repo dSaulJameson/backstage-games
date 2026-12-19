@@ -168,7 +168,7 @@ function labels(c,actors,me){
     if(p.shield)rect(c,x-26,y+28,52*p.shield/50,2,blue)
   }
 }
-function radar(c,s,focus,me){
+function radar(c,s,focus,me,angle){
   const {w,h,blocks}=s.map,z=s.zone,k=178/w
   c.save();c.translate(1085,18)
   rect(c,-3,-3,184,h*k+6,ink)
@@ -181,18 +181,18 @@ function radar(c,s,focus,me){
   circle(c,z.tx*k,z.ty*k,2.2,gold)
   for(const p of s.players)if(p.alive&&p!==focus&&(p.team===me.team||p.fire||distance(focus,p)<375))
     circle(c,p.x*k,p.y*k,p.team===me.team?4:2.7,p.team===me.team?mint:pink,ink,1)
-  c.translate(focus.x*k,focus.y*k);c.rotate(focus.aim)
+  c.translate(focus.x*k,focus.y*k);c.rotate(angle??focus.aim)
   c.beginPath();c.moveTo(8,0);c.lineTo(-5,5);c.lineTo(-3,0);c.lineTo(-5,-5);c.closePath()
   c.strokeStyle=ink;c.lineWidth=3;c.stroke();c.fillStyle=white;c.fill()
   c.restore()
 }
-function hud(g,s,p,me){
+export function hud(g,s,p,me){
   const c=g.ctx,z=s.zone
   const alive=s.players.filter(q=>q.alive).length
   const out=distance(p,z)>z.r
   const club=s.map.clubs.reduce((a,b)=>distance(p,{x:a.x+a.w/2,y:a.y+a.h})<distance(p,{x:b.x+b.w/2,y:b.y+b.h})?a:b)
   const near=distance(p,{x:club.x+club.w/2,y:club.y+club.h})<462
-  const name=near?clubs[club.club]:s.track.count===8?'Club Row':'Neon City'
+  const name=near?clubs[club.club]:s.track.name.split(' · ')[0]
   bar(c,17,17,280,64,ink+'ea')
   bar(c,17,17,7,64,blue)
   text(c,name.toUpperCase(),36,39,24,white,236)
@@ -201,8 +201,8 @@ function hud(g,s,p,me){
   bar(c,514,14,252,43,ink+'ed')
   text(c,alive+' LEFT',570,36,23,white,96,'center')
   bar(c,634,14,132,43,gold)
-  text(c,me.kills+' KOs',700,36,23,ink,101,'center')
-  radar(c,s,p,me)
+  text(c,me.kills+(me.kills===1?' KO':' KOs'),700,36,23,ink,101,'center')
+  radar(c,s,p,me,g.eye?.yaw)
   for(const [i,f] of s.feed.filter(f=>s.tick-f.tick<232).slice(0,3).entries()){
     const y=178+28*i
     bar(c,962,y,303,25,ink+'dd')
@@ -211,7 +211,7 @@ function hud(g,s,p,me){
     text(c,f.to,1132,y+13,15,f.target===me.index?pink:white,112)
   }
   if(out){
-    const a=Math.atan2((z.y-p.y)*Y,z.x-p.x)
+    const a=g.eye?Math.atan2(z.y-p.y,z.x-p.x)-g.eye.yaw-Math.PI/2:Math.atan2((z.y-p.y)*Y,z.x-p.x)
     c.save();c.translate(g.aimOrigin.x,g.aimOrigin.y);c.rotate(a)
     c.beginPath();c.moveTo(98,-12);c.lineTo(121,0);c.lineTo(98,12);c.closePath()
     c.strokeStyle=ink;c.lineWidth=5;c.stroke();c.fillStyle=gold;c.fill()

@@ -1,4 +1,3 @@
-import {createInsert,insertCue} from './macro.js'
 import * as T from './vendor/three.module.min.js'
 import {createFighter} from './rig.js'
 import {createSpecials} from './specials.js'
@@ -154,8 +153,7 @@ export async function setupArena(canvas){
   const specks=new T.Points(dust,new T.PointsMaterial({color:0xffc888,opacity:.54,transparent:true,depthWrite:false,size:.041}))
   scene.add(specks)
   let cx=0, cy=1.56, height=4.8, last=0, w=0, h=0, orbit=0, cut=false
-  let insert
-  function draw(state,time,rematch=false){
+  function draw(state,time){
     const width=canvas.clientWidth, view=canvas.clientHeight
     if(!width||!view)return
     if(w!==width||h!==view){
@@ -164,13 +162,6 @@ export async function setupArena(canvas){
       renderer.setSize(Math.round(w*dpr),Math.round(h*dpr),false)
       renderer.getDrawingBufferSize(uniforms.size.value)
       camera.aspect=w/h
-    }
-    const cue=insertCue(state,rematch,reduced.matches)
-    if(cue){
-      insert??=createInsert(renderer,texture)
-      insert(cue)
-      cut=true
-      return cue
     }
     const [a,b]=state.players
     rigs.forEach((f,i)=>{

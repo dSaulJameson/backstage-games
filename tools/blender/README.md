@@ -49,4 +49,4 @@ The tracks are retargeted gameplay curves derived from brief sections of [CMU su
 
 ## Wallet Whiplash
 
-Run `blender --background --factory-startup --python-exit-code 1 --python tools/blender/wallet.py` from the repository root to bake the folded wallet, swivel and link meshes into `public/combat2/wallet-bake.js`. The prop uses its own scene. The arena and close-up camera share the same geometry. To inspect the move, pick Big Jay in Comedy Combat and choose Preview Wallet Whiplash. The cut-in follows the duel clock and respects reduced motion.
+Run `blender --background --factory-startup --python-exit-code 1 --python tools/blender/wallet.py` from the repository root to bake the folded wallet, swivel and link meshes into `public/combat2/wallet-bake.js`. The prop uses its own scene. To inspect the move, pick Big Jay in Comedy Combat and choose Preview Wallet Whiplash. The wallet remains attached to the fighter throughout the move.

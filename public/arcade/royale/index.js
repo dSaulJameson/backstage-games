@@ -4,12 +4,12 @@ import {create,step,bot} from './simulation.js'
 // The city art stays out of both the simulation server and the arcade's first paint.
 let paint,ready
 export function loadCity(){
-  return ready??=import('./view.js').then(mod=>{paint=mod.draw}).catch(e=>{ready=null;throw e})
+  return ready??=import('./first.js').then(mod=>{paint=mod.draw}).catch(e=>{ready=null;throw e})
 }
 export const royale={
-  id:'royale',name:'Afterparty Royale',layout:'ffa',minPlayers:1,maxPlayers:4,duration:120,courses,
-  blurb:'Last comic standing wins. Run the club district solo or in duos. Raid the sidewalks for weapons, armor and health before the storm closes.',
-  howTo:['Hold A for auto-aim or drag on the street to aim and fire.',
+  id:'royale',name:'Afterparty Royale',layout:'ffa',minPlayers:1,maxPlayers:4,duration:175,courses,
+  blurb:'First-person street shootout. Take on up to 23 rivals solo or fight in duos. Raid the sidewalks for weapons, armor and health before the storm closes.',
+  howTo:['Move with arrows or WASD. Click or drag to aim and fire. Esc frees the mouse. Q/E turn. Hold A for aim assist.',
     'B to dash through danger. C for a shockwave at full charge. Guns reload automatically.'],
   controls:{move:'Run',a:'Fire / auto-aim',b:'Dash',c:'Shockwave'},
   create,step,bot,draw(g,s){
