@@ -22,19 +22,71 @@ function using(mode){
   device=mode
   window.dispatchEvent(new Event('arcadeinputchange'))
 }
+// Royale compresses ground depth on screen. Zero is reserved for automatic aim,
+// so even a shot due east has a nonzero angle field.
+function aimedShot(dx,dy){
+  const angle=Math.round(Math.atan2(dy/.74,dx)*256/(2*Math.PI))&255
+  return 16|((angle+1)<<8)
+}
+function fieldPoint(field,clientX,clientY){
+  const r=field.getBoundingClientRect()
+  const scale=Math.min(r.width/1280,r.height/720)
+  if(!scale)return
+  return {x:(clientX-r.left-r.width/2)/scale+640,y:(clientY-r.top-r.height/2)/scale+360}
+}
 // Arcade actions A/B/C map to the bottom/right/left buttons on standard pads.
-export function controls(active,send){
+export function controls(active,send,royale=()=>null){
   const held=new Map()
-  let pad=0,prev=0
+  const field=document.getElementById('field')
+  let pad=0,prev=0,pointer=null,stick=0,lastAim=-Infinity
+  let blurred=false,waitForNeutral=false
+  function releasePointer(){
+    const id=pointer?.id
+    pointer=null
+    if(id!=null&&field.hasPointerCapture(id))field.releasePointerCapture(id)
+  }
   function publish(){
-    if(!active())return
+    if(!active()||blurred)return
     let next=pad
     for(const button of held.values())next|=button
+    const origin=royale()?.aimOrigin
+    if(origin&&pointer){
+      const aim=fieldPoint(field,pointer.x,pointer.y)
+      if(aim)next|=aimedShot(aim.x-origin.x,aim.y-origin.y)
+    }else if(origin)next|=stick
     if(next!==prev){
+      // Always send presses, releases and movement changes immediately.
+      // The next poll publishes the latest pending angle even if the mouse
+      // stops moving. A fixed cursor tracks a walking fighter the same way.
+      if(next>>8){
+        const now=performance.now()
+        if(prev>>8&&!((next^prev)&127)&&now-lastAim<1000/30)return
+        lastAim=now
+      }
       for(const b of document.querySelectorAll('[data-mask]'))b.classList.toggle('held',!!(next&+b.dataset.mask))
       prev=next;send(next)
     }
   }
+  field.addEventListener('pointerdown',e=>{
+    if(!active()||blurred||pointer||e.button!==0||!royale()?.aimOrigin)return
+    const at=fieldPoint(field,e.clientX,e.clientY)
+    if(!at||at.x<0||at.x>1280||at.y<0||at.y>720)return
+    e.preventDefault()
+    field.setPointerCapture(e.pointerId)
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY}
+    using(e.pointerType==='touch'?'touch':'keyboard')
+    publish()
+  })
+  field.addEventListener('pointermove',e=>{
+    if(pointer?.id!==e.pointerId)return
+    pointer.x=e.clientX
+    pointer.y=e.clientY
+  })
+  for(const kind of ['pointerup','pointercancel','lostpointercapture'])field.addEventListener(kind,e=>{
+    if(pointer?.id!==e.pointerId)return
+    releasePointer()
+    publish()
+  })
   for(const kind of ['keydown','keyup'])window.addEventListener(kind,e=>{
     const index=keyboard.arcade.indexOf(e.code)
     if(index<0||!active())return
@@ -46,11 +98,15 @@ export function controls(active,send){
     publish()
   })
   const reset=()=>{
+    releasePointer()
+    waitForNeutral=waitForNeutral||!!stick
+    stick=0;lastAim=-Infinity
     held.clear();pad=0;prev=0
     for(const b of document.querySelectorAll('[data-mask].held'))b.classList.remove('held')
     if(active())send(0)
   }
-  window.addEventListener('blur',reset)
+  window.addEventListener('blur',()=>{blurred=true;reset()})
+  window.addEventListener('focus',()=>{blurred=false})
   window.addEventListener('keymapchange',reset)
   for(const b of document.querySelectorAll('[data-mask]')){
     b.onpointerdown=e=>{
@@ -79,16 +135,21 @@ export function controls(active,send){
     }
   }
   function poll(){
-    if(active()&&navigator.getGamepads){
-      const p=Array.from(navigator.getGamepads()).find(Boolean)
+    if(active()&&!blurred){
+      const p=navigator.getGamepads&&Array.from(navigator.getGamepads()).find(Boolean)
       const hit=i=>p?.buttons[i]?.pressed
       const x=p?.axes[0]||0,y=p?.axes[1]||0
       const previous=pad
       pad=+(x<-.4||!!hit(14))|((x>.4||hit(15))?2:0)|((y<-.4||hit(12))?4:0)|
         ((y>.4||hit(13))?8:0)|(hit(0)?16:0)|(hit(1)?32:0)|(hit(2)?64:0)
-      if(pad&&pad!==previous)using('pad')
+      const rx=p?.axes[2]||0,ry=p?.axes[3]||0
+      const previousStick=stick
+      const aiming=Math.hypot(rx,ry)>(stick?.25:.36)
+      if(!aiming)waitForNeutral=false
+      stick=aiming&&!waitForNeutral&&royale()?.aimOrigin?aimedShot(rx,ry):0
+      if(!pointer&&((pad&&pad!==previous)||(stick&&!previousStick)))using('pad')
       publish()
-    }
+    }else if(pointer||stick)reset()
     requestAnimationFrame(poll)
   }
   poll()

@@ -1,7 +1,8 @@
+import {createInsert,insertCue} from './macro.js'
 import * as T from './vendor/three.module.min.js'
 import {createFighter} from './rig.js'
 import {createSpecials} from './specials.js'
-import {createStreet} from './street.js'
+import {createStreet,street} from './street.js'
 
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x))
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -11,7 +12,7 @@ const PI=Math.PI
 // Keep the horizon steady while the camera tracks the fight along the Strip.
 function club(scene,map){
   const uniforms={reflection:{value:null},mirrorGain:{value:0},art:{value:map},size:{value:new T.Vector2()},pan:{value:0},
-    curb:{value:.29},roar:{value:0},feet:{value:new T.Vector4()},traffic:{value:0},
+    curb:{value:.29},roar:{value:0},traffic:{value:0},
     zoom:{value:1},clock:{value:0},flash:{value:0},night:{value:0},crash:{value:0},strike:{value:new T.Vector2()},sweep:{value:0}}
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,
@@ -115,56 +116,6 @@ function shadow(){
   mesh.renderOrder=-1
   return mesh
 }
-function street(scene,uniforms){
-  // Wet tarmac, with the crowd and marquee reflected between puddles.
-  const ground=new T.Mesh(new T.PlaneGeometry(65,40),new T.ShaderMaterial({
-    uniforms,transparent:true,depthWrite:false,
-    vertexShader:`varying vec3 world;
-      void main(){vec4 pos=modelMatrix*vec4(position,1.);world=pos.xyz;gl_Position=projectionMatrix*viewMatrix*pos;}`,
-    fragmentShader:`uniform vec2 size,strike;uniform sampler2D art;uniform float pan,night,flash,zoom,sweep,traffic,curb;
-    uniform sampler2D reflection;
-    uniform float mirrorGain;
-    uniform vec4 feet; varying vec3 world;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(37.32,45.17)))*4297.52);}
-    float shade(vec2 pos,float ripple){
-      float z=world.z-pos.y*2.;
-      float x=abs(world.x-pos.x+ripple*.18);
-      float legs=1.-smoothstep(.12,.39,abs(x-.41));
-      return mix(legs,1.-smoothstep(.27,.77,x),smoothstep(.05,2.,z))
-        *smoothstep(-.26,.42,z)*(1.-smoothstep(1.8,5.,z));
-    }
-    void main(){
-      vec2 q=gl_FragCoord.xy/size;
-      float x=(q.x-.5)*min(size.x/size.y/2.4*1.23,.97)/zoom+.5+pan;
-      float grit=hash(floor(world.xz*65.));
-      float streak=hash(floor(world.xz*vec2(7.,84.)));
-      float y=.19*(1.-exp(-.21*max(0.,world.z+3.4)));
-      vec3 road=texture2D(art,vec2(x+world.x*.006, .195-y)).rgb;
-      vec3 facade=texture2D(art,vec2(x+.014*(streak-.5),.28+y*1.7)).rgb;
-      vec3 color=road*.67+facade*(.05+.16*grit)*streak+vec3(.008,.009,.017)*grit;
-      color+=vec3(.94,.27,.031)*flash*exp(-13.*abs(strike.x-q.x))*(.08+.6*streak);
-      color+=vec3(.24,.48,.92)*sweep*exp(-7.*abs(q.x-traffic+.048*(streak-.5)))*(.08+grit*.59);
-      color+=vec3(.78,.023,.043)*sweep*exp(-11.*abs(q.x-traffic+.38+.09*(streak-.5)))*grit*.47;
-      vec2 uv=vec2(q.x+.003*(grit-.5)+.009*(streak-.5),1.-q.y+(grit-.5)*.009);
-      vec4 mirrored=texture2D(reflection,uv);
-      float brushed=mix(.23,.77,grit)*(.65+.5*streak)*mirrorGain;
-      color*=vec3(.66,.67,.79);
-      color+=vec3(.06,.17,.43)*exp(-99.*pow(abs(q.x-.18+.1*(streak-.5)),2.))*grit;
-      color+=vec3(.54,.035,.079)*exp(-94.*pow(abs(q.x-.79+.1*(streak-.5)),2.))*grit;
-      color=color*(1.-mirrored.a*brushed)+mirrored.rgb*brushed;
-      color*=1.-.79*max(shade(feet.xy,streak-.5),shade(feet.zw,grit-.5));
-      float gold=abs(mod(world.x+1.075,2.15)-1.075+.12*(streak-.5));
-      color+=vec3(.49,.25,.06)*grit*exp(-18.*gold-2.*abs(world.z+2.19));
-      gl_FragColor=vec4(color*(1.-.55*night)+flash*.2,1.-smoothstep(curb-.087,curb,q.y));
-      #include <colorspace_fragment>
-    }`
-  }))
-  ground.rotation.x=-PI/2
-  ground.position.y=-.014
-  ground.renderOrder=-3
-  scene.add(ground)
-  return ground
-}
 
 export async function setupArena(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -179,7 +130,7 @@ export async function setupArena(canvas){
   const mirror=new T.PerspectiveCamera()
   const puddles=new T.WebGLRenderTarget(416,224,{depthBuffer:true})
   uniforms.reflection.value=puddles.texture
-  const streetView=createStreet(scene,camera)
+  const streetView=createStreet(scene,camera,road)
   scene.add(new T.HemisphereLight(0xfff3e0,0x7760af,1.55))
   function light(color,intensity,x,y,z){
     const l=new T.DirectionalLight(color,intensity)
@@ -203,7 +154,8 @@ export async function setupArena(canvas){
   const specks=new T.Points(dust,new T.PointsMaterial({color:0xffc888,opacity:.54,transparent:true,depthWrite:false,size:.041}))
   scene.add(specks)
   let cx=0, cy=1.56, height=4.8, last=0, w=0, h=0, orbit=0, cut=false
-  function draw(state,time){
+  let insert
+  function draw(state,time,rematch=false){
     const width=canvas.clientWidth, view=canvas.clientHeight
     if(!width||!view)return
     if(w!==width||h!==view){
@@ -213,11 +165,18 @@ export async function setupArena(canvas){
       renderer.getDrawingBufferSize(uniforms.size.value)
       camera.aspect=w/h
     }
+    const cue=insertCue(state,rematch,reduced.matches)
+    if(cue){
+      insert??=createInsert(renderer,texture)
+      insert(cue)
+      cut=true
+      return cue
+    }
     const [a,b]=state.players
     rigs.forEach((f,i)=>{
       const p=state.players[i],s=shadows[i]
       f.root.position.set(p.x,p.y,0)
-      f.update(p,time)
+      f.update(p,time,state.players[1-i],state.events)
       s.position.set(p.x,.014,0)
       s.material.opacity=1/(1+p.y*.7)
       s.scale.setScalar((p.id==='joe-rogan'?.42:1)*(1+p.y*.16))
@@ -230,6 +189,11 @@ export async function setupArena(canvas){
     const force=hit?Math.pow(1-hit.age/14,2)*(hit.move==='punch'?.58:1):0
     const superMove=state.players.find(p=>p.action==='special')
     const charge=superMove?Math.sin(Math.min(1,superMove.progress*1.65)*PI):0
+    const whip=motion&&superMove?.id==='big-jay-oakerson'
+    const contact=motion&&state.events.findLast(e=>e.move==='special'&&e.age<24&&
+      (e.type==='hit'?state.players[e.seat]:e.type==='block'||e.type==='parry'?state.players[e.target]:null)?.id==='big-jay-oakerson')
+    const decay=contact?(1-contact.age/24)**2:0
+    const guard=contact&&contact.type!=='hit'
     const distance=Math.abs(a.x-b.x)
     const rise=Math.max(a.y,b.y)
     let focus=(a.x+b.x)/2
@@ -260,6 +224,12 @@ export async function setupArena(canvas){
       framing=Math.max(3.85+rise*1.02,(distance+2.72)/camera.aspect)
       targetY=1.39+rise*.55
     }
+    if(whip){
+      const load=Math.sin(Math.PI*Math.min(1,superMove.frame/20))
+      targetY-=.14*load
+      framing-=.21*load
+      focus+=superMove.dir*.09*load
+    }
     const star=motion&&state.cinematic&&state.players[state.cinematic.seat]
     road.visible=!star
     const beat=star?state.cinematic.age/32:0
@@ -275,6 +245,7 @@ export async function setupArena(canvas){
       const solo=motion&&state.phase==='intro'&&state.round===1&&state.age<120
       const onCamera=(!star||star.seat===i)&&(!solo||i===(state.age<64?0:1))
       rig.root.visible=onCamera&&rig.root.visible
+      if(rig.walletProps)rig.walletProps.visible=rig.root.visible
       shadows[i].visible=onCamera
     })
     const jumpCut=star||cut||state.phase==='intro'&&(state.age<6||state.age>=64&&state.age<69)
@@ -284,14 +255,14 @@ export async function setupArena(canvas){
     height+=(framing-height)*(framing>height?Math.max(follow,.45):follow)
     cy+=(targetY-cy)*Math.max(.35,follow)
     if(star)cy=(tiny(star)?.58:1.83)+star.y
-    const shake=motion?force*.052:0
+    const shake=motion?force*(contact?.025:.052):0
     const heavy=hit?.move==='special'||hit?.move==='throw'||hit?.type==='ko'
     const frame=height*(hit?.type==='burst'&&motion?1+.115*force:motion?1-(heavy?.112:.035)*force-.048*charge:1)
     camera.fov=2*Math.atan(frame/26)*180/PI
     const arc=grapple?grapple.dir*spin*(2.3-5.1*grapple.progress):charge*(superMove?.dir||0)*1.23
     orbit=motion?orbit+(arc-orbit)*follow:0
-    const track=star?star.dir*(2.1-1.79*beat):orbit
-    camera.position.set(cx+shake*Math.sin(time*136)+track,cy+(star?-.62:1.65-spin*1.08)+shake*Math.cos(time*112),13)
+    const track=star?star.dir*(2.1-1.79*beat):orbit+(whip?superMove.dir*charge*.89:0)
+    camera.position.set(cx+shake*Math.sin(time*136)+track,cy+(star?-.62:1.65-spin*1.08-(whip?1.04*charge:0))+shake*Math.cos(time*112),13)
     camera.lookAt(cx,cy,0)
     if(motion&&heavy)camera.rotateZ(force*.021*(hit.dir||1))
     if(star)camera.rotateZ(.044*star.dir*(1-beat))
@@ -299,8 +270,7 @@ export async function setupArena(canvas){
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     uniforms.curb.value=star?.22:clamp(.5+.5*point.set(cx,0,-3.63).project(camera).y,.14,.39)
-    uniforms.feet.value.set(a.x,a.y,b.x,b.y)
-    uniforms.roar.value=streetView(state,time,motion,star,frame,cx,distance)
+    uniforms.roar.value=streetView(state,time,motion,star,frame,cx,distance,rigs)
     if(hit){
       point.set(hit.x,hit.y,0).project(camera)
       uniforms.strike.value.set(.5+.5*point.x,.5+.5*point.y)
@@ -311,8 +281,8 @@ export async function setupArena(canvas){
     const sweep=motion?clamp(2.5-2.2*Math.abs(traffic-.69),0,1):0
     uniforms.traffic.value=traffic
     uniforms.sweep.value=sweep
-    uniforms.night.value=star?1.17:charge*.64+spin*.42
-    uniforms.crash.value=motion&&(heavy||hit?.type==='burst')?force:0
+    uniforms.night.value=star?1.17:charge*(whip?.87:.64)+spin*.42
+    uniforms.crash.value=!contact&&motion&&(heavy||hit?.type==='burst')?force:0
     uniforms.flash.value=motion?force*(heavy?.86:.45):0
     key.intensity=star?1.36:1.86
     blue.intensity=3+1.46*sweep+charge*2
@@ -320,6 +290,16 @@ export async function setupArena(canvas){
     uniforms.clock.value=motion?time:0
     if(hit)spark.position.set(hit.x,hit.y,.9)
     spark.intensity=motion?force*6:0
+    if(contact){
+      const along=1-decay
+      spark.position.set(contact.x-contact.dir*along*.82,contact.y+.24*along,.75)
+      spark.intensity=decay*(guard?3:9)
+      blue.intensity+=decay*(guard?6:2)
+      red.intensity+=decay*(guard?0:4)
+      uniforms.strike.value.set(.5+.5*point.copy(spark.position).project(camera).x,.5+.5*point.y)
+      uniforms.flash.value=decay*(guard?.36:.75)
+    }
+    spark.color.setHex(guard?0x62ceff:0xffc458)
     if(motion){
       const v=dust.attributes.position
       motes.forEach(([x,y,z],i)=>v.setXYZ(i,x+.27*Math.sin(time*.6+i),(y+time*(.15+.02*(i%7)))%6,z))

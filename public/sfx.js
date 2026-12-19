@@ -267,6 +267,39 @@ export function createEffects(context) {
     for(const p of state.players) {
       const before=fresh?null:last.players.find(q=>q.id===p.id)
       const onset=p.action!==before?.action || p.progress<before.progress
+      // Jay's cinematic suspends the move clock. Trigger the loose links,
+      // crack and catch on crossed pose frames, even during network skips.
+      if(p.fighter==='big-jay-oakerson'&&p.action==='special'&&p.duration===52){
+        const from=onset?-1:before.frame
+        const crosses=frame=>from<frame&&p.frame>=frame
+        if(crosses(5)||crosses(31)){
+          const grip=sound(p.x,now)
+          for(const [i,f] of [2036,3977,2541].entries()){
+            grip.tone(f,f*.98,.076,.049,i*.027)
+            grip.noise(f,7900,.052,.132,i*.027,.002,2)
+          }
+        }
+        if(crosses(13)){
+          const swing=sound(p.x+p.dir*85,now)
+          swing.noise(340,5210,.169,.58,0,.094,1.1)
+          swing.noise(8400,475,.151,.26,.092,.004)
+        }
+        if(crosses(20)){
+          const tip=sound(p.x+p.dir*240,now)
+          const blocked=state.effects.some(e=>e.kind==='block'&&e.strike==='special'&&e.progress<.2)
+          if(blocked||p.landed){
+            tip.tone(blocked?1840:1098,855,.25,.104)
+            tip.noise(4900,1370,.132,.36)
+            if(p.landed)tip.thump(.4)
+          }else tip.noise(2400,320,.23,.205,.004,.03)
+        }
+        if(crosses(39)){
+          const catchFx=sound(p.x,now)
+          catchFx.thump(.121)
+          catchFx.tone(2436,2149,.092,.049,.014)
+          catchFx.noise(3821,1207,.064,.125,.014)
+        }
+      }
       if(!onset && p.dash===before.dash && p.y===before.y && p.combo===before.combo) continue
       const fx=sound(p.x,now)
       if(onset && p.action==='special') fx.special(p.fighter,byId(p.fighter)?.move.kind)

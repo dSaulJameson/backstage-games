@@ -56,6 +56,7 @@ export class Session {
     if(game.layout==='coop')state.players.forEach((p,i)=>{p.human=masks[i]!==CPU})
     // Values above the CPU sentinel are one-shot board menu selections.
     const inputs=masks.map((m,i)=>m===CPU ? game.bot(state,i,DT) :
+      game.id==='royale'?{...decode(m&127,this.previous[i]&127),aim:m>=256?((m>>8)-1)*Math.PI/128:undefined}:
       m>CPU&&state.board ? {choice:m-CPU-1} : decode(m,this.previous[i]>CPU?0:this.previous[i]))
     this.previous=masks
     game.step(state,inputs,DT)

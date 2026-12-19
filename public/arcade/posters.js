@@ -24,4 +24,5 @@ export const posters=[{"id":"hecklers","name":"Heckler Havoc","label":"1–4 · 
 {"id":"fishing","name":"Hook a Heckler","label":"FREE-FOR-ALL","feature":false},
 {"id":"claw","name":"Comic Claw","label":"FREE-FOR-ALL","feature":false},
 {"id":"tug","name":"Mic Cable Tug","label":"2 VS 2","feature":false},
-{"id":"monster","name":"The Heckler","label":"1 VS 3","feature":false}]
+{"id":"monster","name":"The Heckler","label":"1 VS 3","feature":false},
+{"id":"royale","name":"Afterparty Royale","label":"BATTLE ROYALE","feature":true,"card":"/cards/big-jay-oakerson.webp","tone":"#ec1858"}]

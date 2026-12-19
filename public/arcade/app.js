@@ -1,9 +1,10 @@
+import {loadCity} from './royale/index.js'
 import {loadStands} from './ring/venue.js'
 import {loadLandscape} from './minis/scenery.js'
 import {art,loadRoster} from '../art.js'
 import {catalog} from './catalog.js'
 import {Session,supports} from './session.js'
-import {graphics,draw,still,preload,preloadPoses,previewCast,previewFighters,audioToggle,music,playEvents} from './presentation.js'
+import {graphics,draw,still,preload,preloadFaces,preloadPoses,previewCast,previewFighters,audioToggle,music,playEvents} from './presentation.js'
 import {backdrops} from './minis/graphics.js'
 import {controls,directionLabel,actionLabel,actionText} from './input.js'
 import {keyboard,keyLabel} from '../keyboard.js'
@@ -18,7 +19,7 @@ try{saved=localStorage.getItem('comicPick')}catch{}
 let pick=byId.get(saved)||roster[0]
 let socket,room,game,run,editing,notification,busy=false
 const send=packet=>{if(socket?.readyState===1)socket.send(JSON.stringify(packet))}
-const clearInput=controls(()=>!!run&&!run.done,value=>send({type:'input',value}))
+const clearInput=controls(()=>!!run&&!run.done,value=>send({type:'input',value}),()=>run?.game.id==='royale'?gfx:null)
 function element(tag,text){
   const node=document.createElement(tag)
   if(text!=null)node.textContent=text
@@ -142,13 +143,14 @@ $('close').onclick=()=>$('picker').close()
 // Canvas stills are drawn on demand once portraits are ready. The library
 // itself shows home.js's pregenerated thumbnails, so nothing waits on them.
 const covers=new Map(),indexOf=new Map([...catalog.keys()].map((id,i)=>[id,i]))
-function ready(item,index=indexOf.get(item.id),seats){
+function ready(item,index=indexOf.get(item.id),seats,course){
   const stage=item.id==='hecklers'?'cellar':item.id==='tour'?'store':item.id==='empire'?'stand':backdrops[item.id]
-  const cast=previewCast(item,roster,index,seats)
+  const cast=previewCast(item,roster,index,seats,course)
+  if(item.id==='royale')return Promise.all([loadCity(),preloadFaces(cast)])
   return Promise.all([item.id==='wrestling'&&loadStands(),loadLandscape(item.id),preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
 }
 function poses(id,cast){
-  if(!['kart','wrestling','claw'].includes(id))return preloadPoses(cast)
+  if(!['kart','wrestling','claw','royale'].includes(id))return preloadPoses(cast)
 }
 function cover(item){
   if(!covers.has(item.id))covers.set(item.id,still(item,roster,indexOf.get(item.id),undefined,undefined,true))
@@ -238,16 +240,19 @@ function previewGame(item){
   preview.src=art('/previews/'+item.id+'.webp')
   preview.alt=''
   $('shot').replaceChildren(preview)
+  if(item.id==='royale'&&!wide.matches)loadCity().catch(()=>notify('Could not load the city. Check your connection.'))
   if(!wide.matches)return
-  ready(item,index,cast).then(()=>{
+  ready(item,index,cast,course).then(()=>{
     if(version!==previewVersion||$('setup').hidden)return
     const canvas=still(item,roster,index,course,cast,true)
     lastShot={key,canvas}
     $('shot').replaceChildren(canvas)
-  })
+  }).catch(()=>{if(version===previewVersion)notify('Could not load the preview. Try again in a moment.')})
 }
 function configure(item){
   game=item
+  $('setup').dataset.gameplay=item.id
+  courseLabel.firstChild.nodeValue=item.id==='royale'?'Map & mode ':'Track '
   courseLabel.hidden=!game.courses
   if(game.courses){
     coursePicker.replaceChildren(...Object.entries(game.courses).map(([id,t])=>new Option(t.name,id)))
@@ -267,6 +272,7 @@ function configure(item){
   showMyCard()
   $('hint').textContent='Start solo against CPUs or invite friends before the game.'
   if(item.id==='hecklers')$('hint').textContent='Go solo or choose more seats for friends and CPU teammates.'
+  if(item.id==='royale')$('hint').textContent='Bring up to four players. CPUs fill the city. In duos, P1 and P2 face P3 and P4 plus rival crews.'
   if(item.id==='kart')$('hint').textContent='Choose Solo for a time trial or add seats for rivals. Friends can replace CPUs.'
   $('action').textContent='Create room'
   $('quick').hidden=!!room
@@ -279,6 +285,7 @@ function lobby(info){
   room=info
   const cast=info.seats.map(s=>byId.get(s.character))
   if(info.id==='hotdogs'&&!cast.includes(roster[0]))cast.push(roster[0])
+  if(info.id==='royale')loadCity().catch(()=>notify('City art could not load. Reopen the game to retry.'))
   loadLandscape(info.id)
   poses(info.id,cast)
   const stages=info.id==='hecklers'?['cellar','stand']:info.id==='tour'?['store']:info.id==='empire'?['stand']:backdrops[info.id]?[backdrops[info.id]]:[]
@@ -296,6 +303,7 @@ function lobby(info){
     const row=element('div');row.className='slot'
     const f=byId.get(character),btn=element('button'),name=element('div')
     name.append(element('span','P'+(i+1)+(isBot?' · CPU':info.me===i?' · You':'')),f.name)
+    if(info.id==='royale'&&game.courses[info.course]?.duos)name.append(element('span','Duo '+(1+(i>>1))))
     if(info.id==='hecklers')name.append(element('span',f.move.name))
     btn.append(photo(f),name)
     btn.disabled=i!==info.me&&!(info.host&&isBot)
@@ -329,7 +337,7 @@ function connect(command,instant=false){
       if(old!==run.game)gameChanged()
       if(events.length){
         run.game.onEvents?.(gfx,events)
-        playEvents(events)
+        playEvents(events,run,gfx.me)
       }
       if(run.intro===1)playEvents([{type:'bell'}])
       return
@@ -340,8 +348,10 @@ function connect(command,instant=false){
         if(instant&&m.host){instant=false;send({type:'start'})}
         break
       case 'start':
+        gfx.aimOrigin=null
         $('picker').close()
         run=new Session(catalog,roster,m.config)
+        if(run.game.id==='royale')preloadFaces(run.state.players.map(p=>byId.get(p.character)))
         gfx.me=room.me
         screen('play')
         clearInput()
@@ -386,7 +396,7 @@ function showGameKeys(){
   $('keys').replaceChildren(element('strong','P'+(room.me+1)+' · '+byId.get(room.seats[room.me].character).name),...guide(run.game))
   const {id,controls}=run.game
   const labels={
-    wrestling:['Strike','Grapple','Ropes'],putt:['Putt'],bike:['Gas'],boxing:['Jab','Block'],beans:['Eat'],
+    royale:['Fire','Dash','Pulse'],wrestling:['Strike','Grapple','Ropes'],putt:['Putt'],bike:['Gas'],boxing:['Jab','Block'],beans:['Eat'],
     redlight:['Sprint'],rock:['Left','Center','Right'],shootout:['Kick'],hotdogs:['Mustard','Ketchup'],
     lasers:['Hop'],sled:['Tuck'],fruitcake:['Toss'],stack:['Drop'],fishing:['Reel'],claw:['Drop'],
     tug:['Pull','Pull'],monster:[run.participants[room.me].team?'Dash':'Stomp']
@@ -423,30 +433,33 @@ function overlay(){
   panel.dataset.scene=mode
   const lineup=element('div')
   lineup.className='billing'
-  const seats=mode==='intro'?run.participants:run.state.ranking.filter(r=>r.place===1)
+  const royal=run.game.id==='royale'
+  let seats=run.participants
+  if(mode!=='intro')seats=royal?run.state.winners.map(i=>run.state.players[i]):run.state.ranking.filter(r=>r.place===1)
   for(const seat of seats){
-    const f=byId.get(room.seats[seat.index].character)
+    const f=byId.get(seat.character??room.seats[seat.index].character)
     const entry=element('div')
-    entry.style.setProperty('--seat',['#39cbff','#ff4358','#ffba28','#35d598'][seat.index])
-    entry.append(photo(f),element('span','P'+(seat.index+1)+' / '+(f.shortName||f.name)))
+    entry.style.setProperty('--seat',['#39cbff','#ff4358','#ffba28','#35d598'][seat.index%4])
+    const cpu=royal&&(!room.seats[seat.index]||room.seats[seat.index].isBot)
+    entry.append(photo(f),element('span',(cpu?'CPU':'P'+(seat.index+1))+' / '+(f.shortName||f.name)))
     lineup.append(entry)
   }
   if(lineup.childElementCount)panel.append(lineup)
   if(mode==='intro'){
     panel.append(element('h2',run.game.courses?run.state.track.name:run.game.name))
     const who=run.participants[room.me]
-    const team=run.game.layout==='coop'?' · '+byId.get(who.character).move.name:run.game.layout==='ffa'?'':run.game.layout==='2v2'?' · Team '+(who.team+1):who.team?' · Trio':' · Solo'
+    const team=royal&&run.state.track.duos?' · Duo '+(1+(who.index>>1)):run.game.layout==='coop'?' · '+byId.get(who.character).move.name:run.game.layout==='ffa'?'':run.game.layout==='2v2'?' · Team '+(who.team+1):who.team?' · Trio':' · Solo'
     panel.append(element('strong','P'+(room.me+1)+' · '+byId.get(who.character).name+team))
     panel.append(...howTo(run.game).map(h=>element('p',h)))
     panel.append(element('strong',clock()))
   }else{
     const coop=run.game.layout==='coop'
-    panel.append(element('h2',coop?(run.state.win?'Showtime!':'Show cancelled'):mode==='done'?'Final results':'Back to the tour'))
+    panel.append(element('h2',royal?(run.state.winners.includes(room.me)?'Victory!':run.state.track.duos?'Winning duo':'Last comic standing'):coop?(run.state.win?'Showtime!':'Show cancelled'):mode==='done'?'Final results':'Back to the tour'))
     if(coop)panel.append(element('strong','Club '+(run.state.stop+1)+' of 5 · '+run.state.ranking.reduce((n,r)=>n+run.state.players[r.index].points,0)+' team points'))
     for(const r of run.state.ranking){
       const seat=room.seats[r.index]
       const name=byId.get(seat.character).name
-      panel.append(element('p',(coop?'':r.place+'.  ')+'P'+(r.index+1)+'  '+name+(r.stat?' · '+r.stat:'')))
+      panel.append(element('p',(coop?'':(r.overall??r.place)+'.  ')+'P'+(r.index+1)+'  '+name+(r.stat?' · '+r.stat:'')))
     }
     if(mode==='done'){
       $('reset').textContent='Back to room'
@@ -518,7 +531,11 @@ function paint(now){
   lastDraw=now
   requestAnimationFrame(paint)
 }
-function create(instant){
+async function create(instant){
+  if(game.id==='royale'){
+    try{await loadCity()}catch{return notify('Could not load the city. Check your connection and try again.')}
+    if(game.id!=='royale'||$('setup').hidden)return
+  }
   connect({type:'create',id:game.id,count:Number($('count').value),course:game.courses?coursePicker.value:undefined},instant)
 }
 $('quick').onclick=()=>create(true)

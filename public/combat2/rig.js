@@ -1,7 +1,7 @@
 import {art} from '../art.js'
 import {costume} from '../costumes.js'
 import {grapplePose} from './grapple.js'
-import {performanceFor} from './motion.js'
+import {performanceFor,whipPose,catchPose} from './motion.js'
 import {fitShirt,strikeTrack} from './wardrobe.js'
 import {features} from './sculpt-features.js'
 import {anatomy} from './anatomy.js'
@@ -722,13 +722,9 @@ function buildHips(parent,mat,kit){
       shape(denim,[[-.056,.346,.205],[.038,.338,.215],[.078,.301,.188]])
       shape(ink,[[-.095,.362,.274],[.007,.354,.264]])
       oval(steel,0,-.047,.269,.081,.052,.018)
-      for(let i=0;i<37;i++){
-        const t=i/36,x=-.412+.418*t
-        const y=-.019-.316*sin(PI*t)**.85
-        const z=.201+.16*t+.096*sin(PI*t)
-        oval(i%2?steel:0x858797,x,y,z,.014,.022,.016,7,4)
-        if(i%2===0)oval(white,x-.004,y+.008,z+.012,.007,.009,.008,5,3)
-      }
+      // The live wallet chain runs between the two fasteners below.
+      oval(ink,-.365,-.023,.193,.067,.065,.032)
+      oval(steel,-.397,-.018,.215,.029,.031,.019)
     }else if(!luis){
       shape(pants,[[-.006,.311*hips,.196*hips],[.053,.312*hips,.218*hips],[.098,.27*hips,.18*hips]])
     }else{
@@ -1056,6 +1052,19 @@ export function createFighter(id) {
     bendElbow:flex(rig,mat,long?sleeve:skin,elbow.map(r=>r*size),hinge('upper','lower',side,armRelief(kit)))
   }))
   const settleTrousers=trouserYoke(rig,mat,kit,pelvis,limbs)
+  const mounts={}
+  if(jay){
+    for(const [name,parent,x,y,z] of [
+      ['walletGrip',limbs[1].fist,.028,.074,.072],
+      ['walletClip',pelvis,-.412,-.019,.228],
+      ['walletBuckle',pelvis,.006,-.019,.304]
+    ]){
+      const mount=new THREE.Object3D()
+      mount.position.set(x,y,z)
+      parent.add(mount)
+      mounts[name]=mount
+    }
+  }
   // Character-specific neutral guards and footwork settle into the shared
   // contact pose as the strike connects, preserving the same attack reach.
   const style=jay||luis?0:seed%5+1
@@ -1063,7 +1072,7 @@ export function createFighter(id) {
   const rear=[0,.18,.095,.138,.021,.072][style]
   const stance=[0,.059,-.057,-.038,.062,.014][style]
   const perform=performanceFor(kit)
-  function update(p,time=0){
+  function update(p,time=0,opponent,events){
     express?.(p,time)
     const a=p.action,u=clamp(p.progress||0)
     const arc=(start,peak,hold,end)=>ease(u,start,peak)*(1-ease(u,hold,end))
@@ -1075,16 +1084,23 @@ export function createFighter(id) {
     const kind=jay||luis?null:p.kind
     const impact=kind&&p.duration&&p.impact?p.impact/p.duration:.38
     const roundhouse=pocket&&a==='special'
-    const cast=a==='special'&&!roundhouse?arc(impact*.5,impact,Math.min(.88,impact+.30),.995):0
+    const gap=opponent?Math.abs(p.x-opponent.x):4
+    const vsJay=opponent?.id==='big-jay-oakerson'||opponent?.id==='jay'
+    const whip=jay&&a==='special'?whipPose(u,gap):null
+    const caught=vsJay&&a==='hit'&&p.duration===38?catchPose(u):null
+    // Use the confirmed impact. A crouch outside chain range is not a block.
+    const blocked=vsJay&&guard&&events?.findLast(e=>e.type==='block'&&e.move==='special'&&e.seat===p.seat&&e.age<16)
+    const deflect=blocked?(.68+.32*ease(blocked.age,0,3))*(1-ease(blocked.age,3,16)):0
+    const cast=a==='special'&&!roundhouse&&!whip?arc(impact*.5,impact,Math.min(.88,impact+.30),.995):0
     const scoop=kind==='slam'?cast:0,brace=kind==='counter'?cast:0
     const leap=kind==='dash'?cast:0,draw=kind==='drain'?cast:0
     const wave=kind==='stun'?cast:0
     const reach=cast+punch
-    const wind=a==='punch'?arc(0,.105,.11,.25):a==='special'?arc(0,impact*.37,impact*.5,impact*.91):0
+    const wind=a==='punch'?arc(0,.105,.11,.25):a==='special'&&!whip?arc(0,impact*.37,impact*.5,impact*.91):0
     const chamber=roundhouse?arc(.03,.28,.52,.89):a==='kick'?arc(.01,.24,.54,.89):0
     const kick=roundhouse?arc(.26,impact,.45,.75):a==='kick'?arc(.23,.4,.46,.73):0
     const pivot=roundhouse?ease(u,.18,.55)*PI*2:0
-    const hit=a==='hit'?arc(-.042,.13,.27,1):0
+    const hit=caught?.snap??(a==='hit'?arc(-.042,.13,.27,1):0)
     const launched=hit*air
     const dizzy=p.stunnedBy?sin(u*PI)*sin(u*PI*5):0
     const fall=a==='ko'?(p.slammed?1:ease(u,0,.73)):0
@@ -1098,19 +1114,27 @@ export function createFighter(id) {
     const breath=sin(bob)*(jay?.025:.045)*(1-fall)
     const loose=clamp(1-reach-guard-hit-wind-win-fall-run-chamber-salute)
     const grip=grapplePose(p)
-    const free=loose*(1-air)*(1-motion)*(1-(grip?.weight||0))
+    const free=loose*(1-air)*(1-motion)*(1-(grip?.weight||whip?.weight||caught?.weight||0))
     const stepSwing=motion*sin(stride)*Math.sign(p.vx*p.dir||1)
     const act=perform(time,free,stepSwing,hit,u,win,salute)
     let shift=.105*leap-.08*brace+.14*reach-.092*wind-.15*hit-.12*chamber+.11*run
     let h=(jay?1.115:luis?1.23:1.14)-.146*leap-.12*scoop+.058*wave+breath-.16*guard-.077*wind-.113*run-.085*air-.033*reach+
       .046*win+.038*motion*Math.abs(cos(stride))
-    shift+=act.shift
-    h-=act.dip
+    shift+=act.shift-.108*deflect
+    h-=act.dip+.073*deflect
     if(grip){
       shift+=(grip.shift-shift)*grip.weight
       h+=(grip.h-h)*grip.weight
     }
     if(track)h+=track.lift
+    if(whip){
+      shift+=(whip.shift-shift)*whip.weight
+      h+=(whip.h-.085*air-h)*whip.weight
+    }
+    if(caught){
+      shift+=.035*caught.drag+.092*caught.brake-.026*caught.settle
+      h+=.044*hit+.052*caught.drag-.196*caught.brake+.018*caught.settle
+    }
     const hip=V(shift,h,0)
     rig.scale.x=print.repeat.x=p.dir||1
     print.offset.x=p.dir<0?1:0
@@ -1123,8 +1147,8 @@ export function createFighter(id) {
     torso.position.copy(hip)
     let tilt=-.119-.245*leap+.15*wave+.12*draw-.12*reach+.115*wind+.38*hit+.26*chamber+.27*kick-.13*guard-.30*run+.096*taunt+.095*win-.074*air+.25*fall
     let turn=(jay?.58:.68)-loose*(jay?.14:.26+rear*.4)+.24*draw+.45*wave-.41*reach+.27*wind-.13*chamber+.25*guard-.3*win-.17*salute+.51*fall
-    tilt+=act.tilt-.095*loose
-    turn+=act.turn
+    tilt+=act.tilt-.095*loose+.162*deflect
+    turn+=act.turn+.11*deflect
     if(grip){
       tilt+=(grip.tilt-tilt)*grip.weight
       turn+=(grip.turn-turn)*grip.weight
@@ -1135,10 +1159,19 @@ export function createFighter(id) {
       rig.position.z+=depth
     }
     if(track)turn+=.38*(.358*punch-track.swivel)
+    if(whip){
+      tilt+=(whip.tilt-tilt)*whip.weight
+      turn+=(whip.turn-turn)*whip.weight
+    }
+    if(caught){
+      tilt+=.20*caught.drag-.24*caught.brake+.085*caught.settle
+      turn+=.17*hit-.21*caught.drag+.18*caught.brake
+    }
     torso.rotation.set(.023,turn+(roundhouse?.57*sin(pivot):0)+dizzy*.31,tilt+launched*.42+dizzy*.21,'ZXY')
     const local=(x,y,z)=>V(x,y,z).applyQuaternion(torso.quaternion).add(hip)
     pelvis.position.copy(hip)
     pelvis.rotation.set(0,.5-.21*reach+act.hipTurn+(roundhouse?.92*sin(pivot):0),.06*chamber-.055*reach)
+    if(whip)pelvis.rotation.y+=(whip.hipTurn-pelvis.rotation.y)*whip.weight
     fit(pelvis)
     sway?.(time,-.103*reach+.13*hit-.096*run+.09*kick-.065*air,.04*hit+.035*reach+.018*air)
     head.position.copy(local(.066+.03*guard,1.216-.035*guard+.036*salute,.07))
@@ -1146,6 +1179,12 @@ export function createFighter(id) {
     head.position.z+=.023
     head.rotation.set(-.038+.07*guard,.05+sin(bob*.6)*.03-.082*wind+act.yaw,
       -.095+tilt*.44+.24*hit-.12*guard+.07*taunt-.064*wind+.017*sin(bob)+fall*.19+dizzy*.34+launched*.42+act.chin)
+    if(whip){
+      head.rotation.z+=(whip.chin-head.rotation.z)*whip.weight
+      head.rotation.y+=.08*whip.crack-.08*whip.load
+    }
+    if(caught)head.rotation.z+=.156*caught.drag-.15*caught.brake
+    head.rotation.z-=.095*deflect
     for(const limb of limbs){
       const {side,thigh,shin,shoe,upper,lower,fist}=limb
       const near=side===1
@@ -1162,6 +1201,17 @@ export function createFighter(id) {
         ankle.y+=.14-lift*(run?.296:.148)
         ankle.z+=side*.16*lift
         for(const axle of limb.wheels)axle.rotation.z=-((p.x||0)*p.dir-step*.21)/.083
+      }
+      // Pivot around the rear toe. The front sole stays fixed.
+      if(whip&&near){
+        ankle.x+=.028*whip.crack
+        ankle.y+=.058*whip.crack
+      }
+      if(caught&&!luis){
+        // Unweight the feet as the chain pulls, land on the forward
+        // heel and pivot the trailing foot down a few frames later.
+        ankle.x+=near?-.12*caught.drag+.083*caught.brake:.087*caught.drag
+        ankle.y+=near?.22*caught.drag+.089*caught.brake:.134*caught.drag
       }
       if(!near){
         ankle.x+=.154*chamber+1.02*kick
@@ -1195,6 +1245,11 @@ export function createFighter(id) {
       shoe.rotation.set(0,near?-.43-.34*kick:.22,(near?0:chamber*.75-kick*.94)-lift*.58-air*.46-.6*fall,'ZXY')
       if(luis){shoe.rotation.z+=lift*.49;shoe.rotation.y+=side*(.21-.46*lift)}
       if(roundhouse)shoe.rotation.y+=near?-1.68*chamber:sin(pivot+.7)
+      if(whip&&near){
+        shoe.rotation.z-=.21*whip.crack
+        shoe.rotation.y+=.26*whip.crack
+      }
+      if(caught&&!luis)shoe.rotation.z+=near?-.51*caught.drag-.30*caught.brake:.37*caught.drag
 
       const shoulder=local(-side*(jay?.365:.283*width),.754+(!near?.047*reach:0),.022)
       const bounce=sin(bob+.9*side)*.027
@@ -1215,6 +1270,7 @@ export function createFighter(id) {
       if(loose){
         wrist.x+=loose*(near?-.149-lead*.56:.102+lead*.6)+(near?act.rearX:act.leadX)
         wrist.y+=(near?act.rearY:act.leadY)+loose*(near?.058-rear*.45:-.032-lead*.5)
+        if(!near&&jay)wrist.x-=.136*loose*(1-ease(gap,2.08,2.55))
       }
       if(cast){
         const handY=1.37+1.05*ease(u,impact,impact+.26)
@@ -1251,6 +1307,15 @@ export function createFighter(id) {
         }
       }
       wrist.lerp(local(near?-.647:.69,.584,.28),hit)
+      if(deflect)wrist.lerp(near?V(.57,1.90,.33):V(.77,1.75,-.05),deflect)
+      if(whip){
+        const gripPoint=near?V(...whip.wrist):V(.64+.11*whip.load-.23*whip.crack,1.94+.13*whip.load-.46*whip.crack,-.14)
+        wrist.lerp(gripPoint,whip.weight)
+      }
+      if(caught){
+        wrist.lerp(local(near?-.53:.573,near?.39:.59,near?.42:.24),caught.drag)
+        wrist.lerp(local(near?-.318:.35,near?.54:.6,near?.45:.29),caught.brake)
+      }
       if(launched)wrist.lerp(local(near?-.72:.926,near?1.36:.49,.21),launched)
       if(dizzy)wrist.y-=Math.abs(dizzy)*.42
       if(fall)wrist.lerp(V(.19-floorGap,near?1.08:1.31,.64*side),fall)
@@ -1265,7 +1330,9 @@ export function createFighter(id) {
         wrist.lerp(local(near?.065-tap:.335+tap,.913+.038*cos(u*PI*16),near?.492:.36),salute)
       }
       if(grip)wrist.lerp(V(...grip.wrists[+near]),grip.weight)
-      const elbow=joint(shoulder,wrist,V(near?-.57-.42*loose:-.57+.54*loose,-1,side*.35),.476,.481)
+      const pole=V(near?-.57-.42*loose:-.57+.54*loose,-1,side*.35)
+      if(whip&&near)pole.lerp(V(-.96,-.61,.82),whip.weight)
+      const elbow=joint(shoulder,wrist,pole,.476,.481)
       if(fall)elbow.lerp(V(.153-floorGap,near?1.49:1.62,.55*side),fall)
       if(!near)elbow.lerp(shoulder.clone().lerp(wrist,.52),.95*reach)
       const aim=wrist.clone().sub(elbow).normalize()
@@ -1276,6 +1343,7 @@ export function createFighter(id) {
       fist.position.copy(wrist)
       fist.quaternion.setFromUnitVectors(up,aim)
       fist.rotateY(side*(jay?.32:near?.83:1.01)*(near?1:1-.93*reach))
+      if(whip&&near)fist.rotateY(whip.roll*whip.weight)
     }
     settleTrousers()
   }
@@ -1294,5 +1362,5 @@ export function createFighter(id) {
     }
     root.removeFromParent()
   }
-  return {root,hand:limbs[0].fist,foot:limbs[0].shoe,update,ready,dispose}
+  return {root,hand:limbs[0].fist,foot:limbs[0].shoe,shoes:limbs.map(l=>l.shoe),...mounts,update,ready,dispose}
 }

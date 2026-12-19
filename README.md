@@ -1,6 +1,6 @@
 # Backstage Games
 
-A browser arcade for comedy fans. Play [Backstage Games](https://backstage.games/) or run your own copy. The games include two fighting modes, co-op against hecklers, kart racing, wrestling, board games and short party games.
+A browser arcade for comedy fans. Play [Backstage Games](https://backstage.games/) or run your own copy. The games include Afterparty Royale, two fighting modes, co-op against hecklers, kart racing, wrestling, board games and short party games.
 
 [Suggest a character](https://github.com/dSaulJameson/backstage-games/issues/new?template=character.yml) · [Change a special](https://github.com/dSaulJameson/backstage-games/issues/new?template=move.yml) · [Pitch a game](https://github.com/dSaulJameson/backstage-games/issues/new?template=game.yml) · [Improve a game](https://github.com/dSaulJameson/backstage-games/issues/new?template=improvement.yml) · [Report a bug](https://github.com/dSaulJameson/backstage-games/issues/new?template=bug.yml)
 
@@ -16,6 +16,8 @@ npm start
 ```
 
 Open [the arcade](http://127.0.0.1:3100/) or [Comedy Combat](http://127.0.0.1:3100/combat). Duels require WebGL 2. Ranked & Teams supports up to four players and has a Canvas fallback. Pick two comics and press the play button next to a special to watch it. For a multiplayer test, open the invite in a second tab. Guest play works without a database, API keys or a cloud account.
+
+[Afterparty Royale](http://127.0.0.1:3100/?game=royale) supports up to four connected players. Choose solo or duos, Neon City (12 comics) or Club Row (8 comics). CPUs fill the remaining spots. Move with arrows or WASD. Hold Space to auto-aim, drag on the street to aim and shoot, press V to dash and B for a charged pulse. Run `node scripts/check-royale.mjs` to check solo play and private duos in Chromium.
 
 This repository contains the game clients, multiplayer server, shared simulations, account and ranking code, migrations and tests. It uses an original robot practice kit. The same fighter IDs, moves and controls work with stand-in portraits, stages, a short musical loop and chimes in place of spoken names. The hosted site's recordings, portraits, artwork, private data and operational configuration are separate. [How to work on the games](CONTRIBUTING.md).
 

@@ -315,6 +315,7 @@ function dialog(title,message,choices){
   $('actions').firstChild?.focus()
 }
 function menu(){
+  encore=false
   stopNames()
   run++
   const watching=demo!==null
@@ -392,6 +393,7 @@ function demoInput(){
   }
   return masks
 }
+let encore=false
 let pendingState
 async function begin(next,player){
   const attempt=run
@@ -470,6 +472,7 @@ if(mode==='online'){
   $('join').querySelector('button').focus()
 }
 function rematch(){
+  encore=true
   if(socket?.readyState===1){
     socket.send(JSON.stringify({type:'rematch'}))
     dialog('Rematch','Waiting for the other player…',[['Menu',menu]])
@@ -477,7 +480,8 @@ function rematch(){
 }
 function render(){
   const s=state
-  renderer(s,performance.now()/1000)
+  const insert=renderer(s,performance.now()/1000,encore)
+  dynamicClass($('arena'),'macro',!!insert)
   sound(s)
   txt($('round'),'R '+s.round)
   txt($('seconds'),s.seconds)
@@ -515,7 +519,7 @@ function render(){
   bill.hidden=s.phase!=='intro'||s.round!==1||s.age>=146
   if(!bill.hidden)bill.dataset.focus=s.age<64?'left':s.age<120?'right':'both'
   const ink=$('rivalInk')
-  ink.hidden=bill.hidden||s.age>=120
+  ink.hidden=!!insert||bill.hidden||s.age>=120
   if(!ink.hidden){
     ink.dataset.focus=bill.dataset.focus
     ink.style.setProperty('--beat',Math.min(1,(s.age%64)/55))

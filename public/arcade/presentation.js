@@ -3,6 +3,7 @@ import {drawFighterPreview,loadPortrait,paintFighter,paintEffect,fighterLook,pow
 import {drawStage,stageImage} from '../stages.js'
 import {tracks} from '../tracks.js'
 import {arcadeTrack} from './soundtrack.js'
+import {createRoyaleAudio} from './royale/audio.js'
 import {createMotor} from './kart/motor.js'
 import {createEffects} from '../sfx.js'
 import {Session,CPU} from './session.js'
@@ -50,6 +51,9 @@ export function preloadPoses(roster){
 function ensureFace(f){
   if(!loading.has(f.id))loading.set(f.id,loadPortrait(f).then(image=>faces.set(f.id,{image,f})))
   return loading.get(f.id)
+}
+export function preloadFaces(roster){
+  return Promise.allSettled(roster.map(ensureFace)).then(results=>results.every(r=>r.status==='fulfilled'))
 }
 export async function preload(roster,stages=['cellar','stand','creek','store','mothership'],preview=false){
   const decoded=await Promise.allSettled([...roster.map(ensureFace),...roster.map(loadCard),...stages.map(id=>stageImage(id,preview).decode())])
@@ -133,7 +137,13 @@ export function draw(g,run,dt){
 export function previewFighters(game,roster,index){
   return Array.from({length:game.maxPlayers},(_,i)=>roster[(index*7+i*5)%roster.length])
 }
-export function previewCast(game,roster,index,cast=previewFighters(game,roster,index)){
+export function previewCast(game,roster,index,cast=previewFighters(game,roster,index),course){
+  if(game.id==='royale'){
+    const seats=cast.map(f=>({character:f.id,skill:.62,isBot:true}))
+    const run=new Session(catalog,roster,{id:game.id,seed:index+112,seats,course})
+    const players=new Set(run.state.players.map(p=>p.character))
+    return roster.filter(f=>players.has(f.id))
+  }
   if(game.id==='hotdogs')return [...new Set([...cast,roster[0]])]
   if(game.id!=='claw')return cast
   const seats=cast.map(f=>({character:f.id,skill:.62,isBot:true}))
@@ -159,7 +169,7 @@ export function still(game,roster,index,course,cast=previewFighters(game,roster,
   draw(g,run,0)
   return canvas
 }
-let ac,effects,motor,enabled=false
+let ac,effects,motor,royaleAudio,enabled=false
 const bed=new Audio()
 let currentTrack
 // Use the measured audio boundaries so encoder padding and quiet tails don't
@@ -180,6 +190,9 @@ export function audioToggle(run){
 }
 export function music(run){
   const id=enabled && arcadeTrack(run)
+  if(royaleAudio&&(!enabled||run?.game.id!=='royale'||run.done)){
+    royaleAudio.stop();royaleAudio=null
+  }
   if(id==='arcade-kart')motor??=createMotor(ac)
   else if(motor){motor.stop();motor=null}
   const track=id && tracks.find(t=>t.id===id)
@@ -203,7 +216,13 @@ function tone(freq,duration,slide=1,kind='sine',vol=.1){
   v.gain.exponentialRampToValueAtTime(.0001,t+duration)
   osc.connect(v).connect(ac.destination);osc.start(t);osc.stop(t+duration+.01)
 }
-export function playEvents(events){
+export function playEvents(events,run,me){
+  if(!enabled)return
+  if(run?.game.id==='royale'&&!run.done&&events.length){
+    royaleAudio??=createRoyaleAudio(ac)
+    royaleAudio.play(events,run.state.players[me],me)
+    return
+  }
   for(const e of events.slice(0,6)){
     if(e.type==='special'&&enabled&&faces.has(e.comic))effects.preview(faces.get(e.comic).f)
     else if(e.type==='bump')tone(126,.12,.24,'triangle',.18)

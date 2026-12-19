@@ -80,7 +80,11 @@ export function createArcade(roster,codeFor,send){
       return
     }
     if(m.type==='input'){
-      if(r.session && Number.isInteger(m.value)&&m.value>=0&&m.value<CPU){
+      // Royale alone carries a quantized direction above the seven controls.
+      // Never accept a CPU sentinel or a board choice from the wire.
+      const aimed=Number.isInteger(m.value)&&r.game.id==='royale'&&m.value>=256&&m.value<257*256&&!(m.value&128)&&!!(m.value&16)
+      if(r.session&&Number.isInteger(m.value)&&m.value>=0&&(m.value<CPU||aimed)){
+        if(aimed)ws.player.aim=m.value&~255
         ws.player.taps|=m.value&~ws.player.mask&112
         ws.player.mask=m.value
       }
@@ -106,7 +110,7 @@ export function createArcade(roster,codeFor,send){
     }
     if(m.type==='start'){
       const config={...settings(r),seed:randomInt(2**32)}
-      for(const p of r.seats){p.mask=p.taps=0;p.choice=null}
+      for(const p of r.seats){p.mask=p.taps=p.aim=0;p.choice=null}
       r.session=new Session(catalog,roster,config)
       all(r,{type:'start',config})
     }
@@ -118,8 +122,8 @@ export function createArcade(roster,codeFor,send){
       try{
         const masks=r.seats.map(p=>{
           // Auto-pick is identical to the C button for all peers.
-          const m=!p.socket?CPU:p.choice==='auto'?64:p.choice!=null?CPU+1+p.choice:p.mask|p.taps
-          p.taps=0;p.choice=null
+          const m=!p.socket?CPU:p.choice==='auto'?64:p.choice!=null?CPU+1+p.choice:p.mask|p.taps|((p.taps&16)&&!(p.mask&16)?p.aim:0)
+          p.aim=p.taps=0;p.choice=null
           return m
         })
         run.advance(masks)

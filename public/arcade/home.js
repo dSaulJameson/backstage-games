@@ -27,14 +27,19 @@ function render(){
     button.className='poster'
     button.dataset.game=item.id
     button.append(picture('/previews/'+item.id+'.webp',item.feature),element('b',item.name),element('small',item.label))
-    if(item.feature){
+    if(item.id==='royale'){
+      const name=button.querySelector('b')
+      name.replaceChildren('Afterparty',element('em','Royale'))
+      button.append(element('strong','Play now  »'))
+    }else if(item.feature){
       const img=picture('/previews/cover-'+item.id+'.webp',true)
       img.className='cover'
       button.style.setProperty('--tone',item.tone)
       button.append(img)
     }
     button.onclick=()=>{pending.game=item.id;document.body.style.cursor='progress'}
-    $(item.feature?'features':'minis').append(button)
+    if(item.id==='royale')$('features').prepend(button)
+    else $(item.feature?'features':'minis').append(button)
   })
   $('join').onsubmit=e=>{
     e.preventDefault()

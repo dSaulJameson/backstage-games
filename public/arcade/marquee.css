@@ -116,3 +116,35 @@ linear-gradient(104deg,#0a1231,#071e47 69.4%,#eeb953 69.5%,#521441 69.8%,#df2a4d
  @keyframes billing-in{from{opacity:.15;translate:0 6%}}
 }
 @media(prefers-reduced-motion:reduce){.poster,.cover{transition:none!important}}
+
+/* Double bill. Keep both games within one row on wider screens. */
+#features:has([data-game=royale]){grid-template-columns:repeat(6,minmax(0,1fr))}
+#features:has([data-game=royale])>button{grid-column:span 2}
+#features:has([data-game=royale])>button[data-game=royale],
+#features:has([data-game=royale])>#spotlight{grid-column:span 3}
+#features button[data-game=royale]{container-type:inline-size;background:#0e1228;border-color:#784b71;isolation:isolate}
+#features button[data-game=royale] img:first-child{height:100%;position:absolute;inset:0;opacity:1;object-position:54% 38%;aspect-ratio:auto}
+#features button[data-game=royale]:before{background:linear-gradient(90deg,#060922bf,transparent 60%)}
+#features button[data-game=royale]:after{background:linear-gradient(0deg,#04092282,transparent 45%)}
+#features button[data-game=royale] small{top:15%;border:none;letter-spacing:.11em;background:#f43165;color:#fff;font-size:clamp(11px,2.2cqw,16px)}
+#features button[data-game=royale] b{top:30%;bottom:auto;font-size:8.1cqw;line-height:1.03;letter-spacing:-.015em;-webkit-text-stroke:.07em #090722;paint-order:stroke fill}
+#features button[data-game=royale] em{display:block;font-style:normal;color:#ffda49;text-shadow:0 .05em #fb4a22}
+#features button[data-game=royale] strong{position:absolute;z-index:2;bottom:9%;left:5%;background:#49f9fa;color:#081124;transform:skew(-7deg);text-transform:uppercase;padding:.45em 1.1em;font:400 clamp(12px,3cqw,23px)/1.22 Anton,sans-serif;box-shadow:0 4px #1586af}
+#features button[data-game=royale]:hover{border-color:#4fffff}
+#features button[data-game=royale]:hover strong{background:white}
+#monitor[data-gameplay=royale] #field{cursor:crosshair;touch-action:none}
+#setup[data-gameplay=royale] #course{min-width:0;max-width:100%;font-size:clamp(14px,1.28vw,19px)}
+#setup[data-gameplay=royale] #courseLabel{flex-wrap:wrap}
+@media(min-width:1060px){
+  #features:has([data-game=royale]) .duel{height:46cqw;min-height:225px}
+  .billingTitle h2{font-size:8.1cqw}
+  .billingTitle span{font-size:1.96cqw;letter-spacing:.07em}
+  .billingTitle strong{font-size:2.9cqw}
+  #pair figcaption{font-size:2.6cqw}
+  #pair img{bottom:-3%}
+}
+@media(max-width:1059px){
+  #features:has([data-game=royale])>button[data-game=royale],#features:has([data-game=royale])>#spotlight{grid-column:1/-1}
+  #features button[data-game=royale]{aspect-ratio:2.25}
+}
+@media(max-width:830px){#features:has([data-game=royale])>button{grid-column:span 3}}

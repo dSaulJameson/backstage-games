@@ -46,3 +46,7 @@ The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap
 The database was created with funding from NSF EIA-0196217.
 
 The tracks are retargeted gameplay curves derived from brief sections of [CMU subject 144](https://mocap.cs.cmu.edu/search.php?subjectnumber=144), trials 13 and 09. Keep the raw marker recordings and intermediate samples outside the repository. CMU permits inclusion in products and prohibits direct resale of its data, including converted data.
+
+## Wallet Whiplash
+
+Run `blender --background --factory-startup --python-exit-code 1 --python tools/blender/wallet.py` from the repository root to bake the folded wallet, swivel and link meshes into `public/combat2/wallet-bake.js`. The prop uses its own scene. The arena and close-up camera share the same geometry. To inspect the move, pick Big Jay in Comedy Combat and choose Preview Wallet Whiplash. The cut-in follows the duel clock and respects reduced motion.
