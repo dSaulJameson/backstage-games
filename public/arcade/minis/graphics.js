@@ -196,7 +196,7 @@ function view(g,id) {
     c.restore();
   }
   function background(name,fallback) {
-    if(scenery(c,id))return true;
+    if(scenery(c,id,reduce?0:g.time))return true;
     c.fillStyle=fallback;c.fillRect(0,0,1280,720);
     const art=backdrops[id] && stageImage(backdrops[id],g.preview);
     if(!art?.complete || !art.naturalWidth)return false;
@@ -328,9 +328,9 @@ export function drawSnowball(g,s,dt) {
   // Fit the whole playfield, including character heads, below the HUD.
   c.save();c.translate(0,58);c.scale(1,.94);
   const sky=c.createLinearGradient(0,70,0,710);
-  sky.addColorStop(0,'#84afdaed');sky.addColorStop(.28,'#e2f6fff2');sky.addColorStop(1,'#8dbceafa');
-  box(c,65,59,1150,638,16,'#17365e','#041329',5);
-  box(c,71,66,1138,624,11,'#468ac8','#a0faff',3);
+  sky.addColorStop(0,'#749de2b0');sky.addColorStop(.28,'#ddf6ffce');sky.addColorStop(1,'#83bcf1bd');
+  box(c,65,59,1150,638,16,'transparent','#041329',8);
+  box(c,71,66,1138,624,11,'transparent','#a0faff',5);
   for(let i=0;i<38;i++){
     box(c,78+i*30,61,16,5,2,i%4>1?'#51e6ff':'#fff');
     box(c,78+i*30,688,16,5,2,i%4>1?'#51e6ff':'#fff');

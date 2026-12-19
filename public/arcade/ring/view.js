@@ -13,7 +13,7 @@ function spotlight(c,x,y,w,h,color){
 
 function showtime(c,t,thrower,slam){
   const vignette=c.createRadialGradient(640,444,146,640,444,703)
-  vignette.addColorStop(0,'#30125100');vignette.addColorStop(1,'#100827c8')
+  vignette.addColorStop(0,'#30125100');vignette.addColorStop(1,'#10082779')
   rect(c,-10,95,1300,639,vignette)
   for(const d of [-1,1]){
     const x=640+d*393
@@ -21,7 +21,11 @@ function showtime(c,t,thrower,slam){
     const tint=d<0?'#fc396b':'#36d9ff'
     shape(c,[x-12,107,x+12,107,pool+205,566,pool-205,566],grad(c,107,459,tint+'6a',tint+'19',tint+'08'))
     spotlight(c,pool,545,294,105,tint+'71')
-    spotlight(c,x,112,203,41,tint+'bc')
+    c.save();c.globalCompositeOperation='lighter'
+    spotlight(c,x,112,288,115,tint+'c9')
+    spotlight(c,x,112,186,11,'#fffceadb')
+    for(let i=-1;i<=1;i++)oval(c,x+i*21,113,8,6,white)
+    c.restore()
   }
   if(!thrower&&!slam)return
   const [x,y]=project(thrower?.x??slam.x,thrower?.z??slam.z)
@@ -29,7 +33,7 @@ function showtime(c,t,thrower,slam){
   const tint=thrower?.finisher||slam?.word==='FINISHER!'?gold:colors[thrower?.index??slam.index]
   c.save()
   c.globalAlpha=energy
-  rect(c,0,100,1280,620,'#1406208c')
+  rect(c,0,100,1280,620,'#14062052')
   shape(c,[x-28,82,x+28,82,x+190,y,x-190,y],grad(c,82,y-82,tint+'e0',tint+'49',tint+'13'))
   spotlight(c,x,y,281,82,tint+'e6')
   spotlight(c,x,y-168,276,288,tint+'73')
@@ -99,7 +103,7 @@ function impact(c,e){
     c.scale(.73,.73);shape(c,burst,gold)
     star(c,0,0,r*.58,white);c.restore()
   }
-  if(e.word&&e.style!=='count'&&e.style!=='throw'){
+  if(e.word&&e.style!=='count'&&e.style!=='throw'&&e.style!=='pin'){
     // Reversals often happen just as the next grapple starts. Put that
     // callout by the mat, away from the next prompt and both faces.
     c.translate(0,e.style==='save'?106-age*28:-104-age*57);c.rotate(-.084)
@@ -112,7 +116,7 @@ function badge(c,p){
   const held=p.action==='grabbed'
   const cover=p.action==='down'&&p.elapsed>.17
   if(p.action==='thrown'||p.action==='toss'||p.action==='pin'||p.action==='pinned')return
-  const top=y-(cover?97:217*(1+p.z*.00055))
+  const top=Math.max(134,y-(cover?107:269*(1+p.z*.00055)))
   const w=cover?55:held?61:24
   // Leave room for the reversal prompt while both fighters share a grapple.
   const shift=held?-p.face*31:p.action==='clutch'?-p.face*18:0
@@ -126,7 +130,8 @@ function badge(c,p){
   c.restore()
 }
 function count(c,p,s){
-  const q=s.players[p.other],x=s.players.filter(r=>r.action==='pin').length===1?640:p.index<s.players.find(r=>r!==p&&r.action==='pin').index?373:907
+  const q=s.players[p.other],thrower=s.players.find(r=>r.action==='toss')
+  const x=thrower?(thrower.x<0?948:332):s.players.filter(r=>r.action==='pin').length===1?640:p.index<s.players.find(r=>r!==p&&r.action==='pin').index?373:907
   const beat=countBeat(p),timed=q.timedAt===p.count
   shape(c,[x-160,117,x+168,117,x+156,213,x-172,213],ink,colors[p.index],3)
   text(c,'P'+(p.index+1)+' PIN',x-95,144,23,93,colors[p.index])
@@ -157,9 +162,11 @@ export function draw(g,s){
   if(focus&&!reduced?.matches){
     const [x,y]=project(focus.x,focus.z)
     const amount=thrower?Math.sin(unit(thrower.elapsed/.72)*pi)**2:unit(pin.elapsed*3)
-    const zoom=1+amount*(s.players.length===2 ? (thrower ? .19 : .31) : .067)
+    const zoom=1+amount*(s.players.length===2 ? (thrower ? .14 : .25) : .05)
     const pivotX=Math.min(1090,Math.max(190,x)),pivotY=thrower?Math.max(180,y-260):Math.min(622,y+48)
     c.translate(pivotX,pivotY);c.scale(zoom,zoom);c.translate(-pivotX,-pivotY)
+    // Track upward launches while keeping the raised boots under the clock.
+    if(thrower)c.translate(0,amount*Math.max(4,516-y)*.78)
   }
   if(thump&&!reduced?.matches){
     const k=unit(1-thump.life/.18)*(thump.word?7:3)
@@ -172,7 +179,7 @@ export function draw(g,s){
     const [x,y]=project(pin.x,pin.z)
     const level=unit(pin.elapsed*4)
     c.save();c.globalAlpha=level
-    rect(c,-8,0,1296,728,'#0a052754')
+    rect(c,-8,0,1296,728,'#0a052730')
     spotlight(c,x,y-48,264,172,'#ffe5acb5')
     if(pin.count&&!reduced?.matches){
       const k=countBeat(pin)
@@ -182,9 +189,11 @@ export function draw(g,s){
   }
   for(const p of s.players){
     const [x,y]=project(p.x,p.z)
-    spotlight(c,x,y,112,24,'#100920e3')
+    const d=x<640?1:-1
+    shape(c,[x-63,y-2,x+62,y-3,x+118*d+30,y+32,x+118*d-34,y+34],'#14204438')
+    spotlight(c,x,y,125,33,'#100920e3')
     spotlight(c,x,y,85,31,colors[p.index]+'66')
-    oval(c,x,y,69,17,'#13092188',colors[p.index],3)
+    oval(c,x,y,78,19,'#13092188',colors[p.index],3)
     if(p.hype===100)glow(c,x,y-88,139,'#ffe15d73')
   }
   const layer=p=>p.z+(p.action==='pin'?1:p.action==='pinned'?-1:0)
@@ -196,9 +205,10 @@ export function draw(g,s){
   hud(g,s)
   for(const e of s.effects)if(e.style==='throw'&&e.life<.69){
     const right=e.x<0
-    const x=right?958:322
-    shape(c,[x-152,106,x+158,106,x+146,150,x-160,150],ink,colors[e.index],3)
-    text(c,e.word.toUpperCase(),x,130,27,275,gold)
+    const x=right?1062:218
+    const top=pin?262:106
+    shape(c,[x-152,top,x+158,top,x+146,top+44,x-160,top+44],ink,colors[e.index],3)
+    text(c,e.word.toUpperCase(),x,top+24,27,275,gold)
   }
   for(const p of s.players)if(p.action==='pin')count(c,p,s)
 }

@@ -24,16 +24,24 @@ function stageMaterial(options){
   mat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float facing = clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-      float sun = dot(normal,vec3(.47,.82,.33));
+      float sun = dot(normal,vec3(.40,.77,.49));
       float aa = clamp(fwidth(sun)*.74,.036,.14);
       float shade = .23 + .28*smoothstep(-.18-aa,-.18+aa,sun)
         + .39*smoothstep(.27-aa,.27+aa,sun) + .24*smoothstep(.68-aa,.68+aa,sun);
       vec3 pigment = diffuseColor.rgb * mix(vec3(.83,.64,.81),vec3(1.12,.97,.84),smoothstep(-.3,.45,sun));
       vec3 paint = pigment*shade + vec3(.055,.04,.027)*smoothstep(.80-aa,.88+aa,sun);
-      outgoingLight = mix(paint,outgoingLight,.22);
+      outgoingLight = mix(paint,outgoingLight,.32);
       vec3 rim = mix(vec3(.035,.46,1.),vec3(1.,.48,.065),smoothstep(-.2,.35,normal.x));
       float edge = (1.-smoothstep(.32,.51,facing))*smoothstep(.05,.30,facing);
-      outgoingLight += rim*edge*(.29+.23*normal.y);
+      float fabric=1.-smoothstep(.025,.24,dot(diffuseColor.rgb,vec3(.33)));
+      outgoingLight += rim*edge*(.56+.28*normal.y);
+      // A narrow reflected strip from the opposite side and an inked
+      // half-tone under the planes. Broad highlights preserve the drawing.
+      float sheen=pow(max(0.,dot(normal,normalize(vec3(-.48,.72,.48)))),16.);
+      outgoingLight+=vec3(.19,.38,.69)*sheen*(.42+.25*fabric);
+      vec2 halftone=gl_FragCoord.xy*mat2(.866,.5,-.5,.866)*.31;
+      float dots=1.-smoothstep(.15,.36,length(fract(halftone)-.5));
+      outgoingLight*=1.-.22*dots*(1.-smoothstep(-.30,.15,sun));
       outgoingLight = mix(vec3(.005,.002,.011),outgoingLight,smoothstep(.135,.22,facing));
       #include <opaque_fragment>
     `)
@@ -355,14 +363,31 @@ function jersey(parent,kit) {
       paint('#0a0814','M0 -146L99 -256H81L0 -167Z')
       c.restore()
     }
+    c.save()
+    c.translate(-3,0)
+    c.scale(1.12,1.14)
     // Coiled gold snake from the black jersey, readable at match distance.
     const coil='M69 -39C9 -124 -131 -87 -104 -24C-80 30 70 -12 78 47C86 93 3 91 -38 93Q-95 96 -120 145Q-72 115 -4 124C144 144 174 26 70 -4C11 -21 -72 -14 -56 -45Q-37 -72 21 -39Z'
     paint('#c8750a',coil)
     paint('#ffd046','M49 -65C-53 -122 -164 -49 -83 0C-50 21 37 3 72 36C46 -8 -96 19 -81 -47Q-61 -85 49 -65Z M-111 136Q-81 98 -16 100C119 106 100 49 84 28C146 68 74 121 -3 113Q-74 106 -111 136Z')
+    c.save()
+    c.clip(new Path2D(coil))
+    c.strokeStyle='#55230e';c.lineWidth=3.6
+    for(let j=0;j<12;j++)for(let i=0;i<10;i++){
+      const x=-128+i*30+(j%2)*15,y=-92+j*21
+      c.beginPath();c.moveTo(x-15,y);c.quadraticCurveTo(x,y+26,x+15,y);c.stroke()
+    }
+    c.restore()
+    c.strokeStyle='#ffdf70';c.lineWidth=4;c.stroke(new Path2D(coil))
+    c.translate(-12,-10)
+    c.scale(1.42,1.32)
     paint('#ffc338','M-9 -73L56 -78L115 -44L73 -35L56 -18L13 -41Z')
+    paint('#411829','M18 -54L53 -76L123 -46L92 -46L49 -57L13 -43Z M51 -38L116 -44L97 -27L59 -17Z')
+    paint('#ffb00e','M15 -58L61 -73L121 -46L79 -43L48 -55L28 -43Z')
     paint('#321e15','M33 -64L61 -56L53 -48Z M62 -33L116 -44L86 -32Z')
     paint('#fff1a5','M59 -37L71 -36L65 -18Z M50 -68L83 -59L105 -48Z')
     paint('#ef4238','M83 -34L132 -25L153 -31L138 -22L152 -10L128 -20Z')
+    c.restore()
   }else screenPrint(c,kit)
   // Drape shading: creases from each armpit, gathers above the hem and the
   // shadow under the neckband. Baked into the print, so they cost nothing.
@@ -417,6 +442,15 @@ function face(parent,kit) {
   map.colorSpace=THREE.SRGBColorSpace
   const mat=new THREE.MeshStandardMaterial({map,emissiveMap:map,color:0xc7c7c7,emissive:0xa9a9a9,
     alphaTest:.4,roughness:.82})
+  // Keep the painted features clear while the side light traces the skull.
+  mat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float a=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      vec3 edge=mix(vec3(.04,.38,1.),vec3(1.,.36,.057),smoothstep(-.2,.25,normal.x));
+      outgoingLight+=edge*(1.-smoothstep(.21,.48,a))*.32;
+      #include <opaque_fragment>
+    `)
+  }
   const geo=new THREE.BufferGeometry()
   const head=new THREE.Mesh(geo,mat)
   const portraitSize=kit.fitted?1.15:1.105
@@ -659,7 +693,7 @@ function buildHips(parent,mat,kit){
 
 // Denim and sleeves drape over the muscle; bare skin shows all of it.
 const legRelief=kit=>kit.luis?.9:.5
-const armRelief=kit=>kit.jay?.45:kit.long?.5:.9
+const armRelief=kit=>kit.jay?.45:kit.long?.44:.78
 function buildLeg(parent,mat,kit,side){
   const {jay,luis,skin,pants,hips,accent,top}=kit
   const seam=new THREE.Color(pants).multiplyScalar(.62)
@@ -742,7 +776,7 @@ function buildArm(parent,mat,kit,side){
   // Turned hems: a stitch line, a rolled lip and a shadowed opening.
   const hem=new THREE.Color(sleeve).multiplyScalar(.66)
   const upper=sculpt(parent,mat,(shape,oval,cord)=>{
-    const biceps=[[.416,.132],[.527,.15],[.58,.148],[.71,.122],[.76,.115],[.803,.108]]
+    const biceps=[[.416,.149],[.497,.155],[.56,.151],[.64,.141],[.72,.124],[.76,.118],[.803,.110]]
     if(!jay&&!tank){
       if(!long)shape(skin,biceps,16,brawn)
       shape(sleeve,[[-.30,.019],[-.25,.098],[-.16,.14],[.02,.169],[.25,.166],[.42,.155],[.474,.156],
@@ -750,7 +784,7 @@ function buildArm(parent,mat,kit,side){
       if(detail==='sport'||top==='track'||detail==='varsity'||detail==='stripe'){
         for(let i=0;i<2;i++)shape(i?accent:white,[[.311+i*.079,.164],[.351+i*.079,.164]],16,brawn)
       }
-    }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.083],[-.14,.134],[.03,.161],[.19,.161],[.315,.137],...biceps],16,brawn)
+    }else shape(skin,jay?biceps:[[-.29,.012],[-.235,.092],[-.14,.144],[.03,.173],[.16,.17],[.29,.155],...biceps],16,brawn)
     if(jay){
       shape(black,[[-.30,.014],[-.24,.093],[-.16,.141],[.02,.164],[.26,.169],[.41,.158],[.49,.163],[.508,.171,.171,0x3b3a4d],[.526,.172,.172,ink],[.54,.168,.168,ink],[.543,.137,.137,ink]],16,brawn)
       for(let j=0;j<3;j++)cord(j===0?white:0xae2439,.016,[[-.094,.215+.075*j,side*.136],[0,.258+.075*j,side*.172],[.085,.184+.075*j,side*.138]])
@@ -765,7 +799,7 @@ function buildArm(parent,mat,kit,side){
         shape(trim,[[.79,.103],[.83,.106],[.859,.104,.104,white],[.888,.102,.102,trim],
           [.932,.098,.098,white],[.956,.097,.097,trim],[1.052,.09],[1.063,.078]],16,grip)
       }else if(top==='track')shape(accent,[[.915,.092],[.955,.089]],16,grip)
-    }else shape(skin,[[.185,.102],[.215,.113],[.36,.116],[.51,.106],[.704,.081],[.957,.067],[1,.07],[1.016,.064],[1.02,.051]],16,grip)
+    }else shape(skin,[[.185,.109],[.215,.116],[.32,.123],[.43,.118],[.51,.108],[.704,.087],[.957,.073],[1,.07],[1.016,.064],[1.02,.051]],16,grip)
     if(jay||detail==='ink'){
       // Blackwork band and recessed diamond tattoo.
       shape(0x48363b,[[.436,.105],[.477,.103],[.495,.104,.104,skin],[.514,.104,.104,skin],[.521,.102],[.557,.099]],16,grip)
@@ -886,7 +920,7 @@ export function createFighter(id) {
   const knee=luis?[.111,.121,.115,.103,.101,.098,.095,.096,.101,.106,.096]:
     [.13,.142,.144,.135,.133,.13,.129,.131,.136,.141,.132].map(r=>r*(jay?1:hips*.909))
   const elbow=long?[.124,.129,.128,.117,.115,.113,.114,.117,.12,.125,.119]:
-    [.103,.115,.108,.098,.095,.093,.096,.102,.109,.114,.101]
+    [.108,.112,.109,.105,.104,.103,.105,.109,.113,.117,.116]
   const limbs=[-1,1].map(side=>({
     side,...buildLeg(rig,mat,kit,side),...buildArm(rig,mat,kit,side),
     bendKnee:flex(rig,mat,luis?skin:kit.pants,knee,hinge('thigh','shin',side,legRelief(kit))),

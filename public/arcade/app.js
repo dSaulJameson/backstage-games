@@ -1,3 +1,4 @@
+import {loadLandscape} from './minis/scenery.js'
 import {art,loadRoster} from '../art.js'
 import {catalog} from './catalog.js'
 import {Session,supports} from './session.js'
@@ -143,7 +144,7 @@ const covers=new Map(),indexOf=new Map([...catalog.keys()].map((id,i)=>[id,i]))
 function ready(item,index=indexOf.get(item.id),seats){
   const stage=item.id==='hecklers'?'cellar':item.id==='tour'?'store':item.id==='empire'?'stand':backdrops[item.id]
   const cast=previewCast(item,roster,index,seats)
-  return Promise.all([preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
+  return Promise.all([loadLandscape(item.id),preload(cast,stage?[stage]:[],true),poses(item.id,cast)])
 }
 function poses(id,cast){
   if(!['kart','wrestling','claw'].includes(id))return preloadPoses(cast)
@@ -279,6 +280,7 @@ function lobby(info){
   room=info
   const cast=info.seats.map(s=>byId.get(s.character))
   if(info.id==='hotdogs'&&!cast.includes(roster[0]))cast.push(roster[0])
+  loadLandscape(info.id)
   poses(info.id,cast)
   const stages=info.id==='hecklers'?['cellar','stand']:info.id==='tour'?['store']:info.id==='empire'?['stand']:backdrops[info.id]?[backdrops[info.id]]:[]
   preload(cast,stages).then(ok=>{

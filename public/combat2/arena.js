@@ -10,15 +10,15 @@ const PI=Math.PI
 // Camera-relative club facade. The curb meets a real perspective ground plane.
 // Keep the horizon steady while the camera tracks the fight along the Strip.
 function club(scene,map){
-  const uniforms={art:{value:map},size:{value:new T.Vector2()},pan:{value:0},
+  const uniforms={reflection:{value:null},mirrorGain:{value:0},art:{value:map},size:{value:new T.Vector2()},pan:{value:0},
     curb:{value:.29},roar:{value:0},feet:{value:new T.Vector4()},traffic:{value:0},
-    zoom:{value:1},clock:{value:0},flash:{value:0},night:{value:0},strike:{value:new T.Vector2()},sweep:{value:0}}
+    zoom:{value:1},clock:{value:0},flash:{value:0},night:{value:0},crash:{value:0},strike:{value:new T.Vector2()},sweep:{value:0}}
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,
     vertexShader:`varying vec2 screen;
       void main(){screen=uv;gl_Position=vec4(position.xy,1.,1.);}`,
     fragmentShader:`varying vec2 screen;
-      uniform sampler2D art; uniform float pan,zoom,clock,flash,night;
+      uniform sampler2D art; uniform float pan,zoom,clock,flash,night,crash;
       uniform vec2 size,strike;
       uniform float sweep,traffic,roar,curb;
       void main(){
@@ -29,6 +29,12 @@ function club(scene,map){
         p.y=(p.y-curb)*.83/(1.-curb)+.225-.055*smoothstep(.88,1.,screen.y);
         vec2 d=p-.5;
         vec3 rgb=texture2D(art,p).rgb;
+        // A little optical softness behind the playing plane keeps the broken
+        // white lettering and crowd detail from competing with silhouettes.
+        vec2 texel=vec2(.00094,.00165);
+        vec3 wrap=(texture2D(art,p+texel).rgb+texture2D(art,p-texel).rgb+
+          texture2D(art,p+texel*vec2(-1.,1.)).rgb+texture2D(art,p+texel*vec2(1.,-1.)).rgb)*.25;
+        rgb=mix(rgb,wrap,.51+.22*night);
         float pulse=sin(clock*4.)*.04+.93;
         float edge=dot(d,d);
         float bulb=step(.46,rgb.r);
@@ -52,9 +58,31 @@ function club(scene,map){
         float tail=exp(-6.*abs(screen.x-traffic+.38)-70.*abs(p.y-.295));
         rgb+=vec3(1.,.014,.028)*tail*sweep;
         rgb*=1.-.63*smoothstep(.88,1.,screen.y);
+        // Cool haze in the audience, pools of tungsten under the signage.
+        float mist=exp(-38.*pow(abs(screen.y-curb-.11),2.));
+        float ray=(screen.x-.19+.37*(screen.y-.74));
+        float key=exp(-48.*ray*ray);
+        float fill=exp(-56.*pow(abs(screen.x-.85-.35*(screen.y-.75)),2.));
+        rgb*=vec3(.64,.62,.77)*(.93-.29*mist);
+        rgb+=vec3(.037,.105,.242)*(key*.48+mist*.27);
+        rgb+=vec3(.24,.033,.083)*fill*(.44+.58*mist);
+        rgb+=vec3(.32,.14,.054)*wrap*wrap;
         rgb*=1.-night*.77;
         vec2 contact=(screen-strike)*vec2(size.x/size.y,1.);
         rgb+=flash*vec3(.92,.38,.09)*exp(-5.*length(contact));
+        // A single etched impact frame dissolves with the hit stop.
+        if(crash>.001){
+          float angle=atan(contact.y,contact.x+.00001);
+          float radius=length(contact);
+          float fan=sin(25.*angle+1.3*sin(8.*angle))+sin(64.*angle)*.54;
+          float shard=smoothstep(.56,1.28,fan-.31*radius);
+          float ink=smoothstep(.1,.53,radius)*smoothstep(.16,1.,sin(angle*91.));
+          float core=1.-smoothstep(.13,.24,radius-.13*max(0.,fan));
+          vec3 plate=mix(rgb*.17,vec3(.024,.06,.18),ink);
+          plate+=vec3(1.,.33,.044)*shard*exp(-1.8*radius);
+          plate+=vec3(1.,.76,.23)*core;
+          rgb=mix(rgb,plate,crash);
+        }
         rgb*=1.-.26*smoothstep(.35,.70,length(screen-.5));
         gl_FragColor=vec4(rgb,1.);
         #include <colorspace_fragment>
@@ -90,6 +118,8 @@ function street(scene,uniforms){
     vertexShader:`varying vec3 world;
       void main(){vec4 pos=modelMatrix*vec4(position,1.);world=pos.xyz;gl_Position=projectionMatrix*viewMatrix*pos;}`,
     fragmentShader:`uniform vec2 size,strike;uniform sampler2D art;uniform float pan,night,flash,zoom,sweep,traffic,curb;
+    uniform sampler2D reflection;
+    uniform float mirrorGain;
     uniform vec4 feet; varying vec3 world;
     float hash(vec2 p){return fract(sin(dot(p,vec2(37.32,45.17)))*4297.52);}
     float shade(vec2 pos,float ripple){
@@ -106,11 +136,18 @@ function street(scene,uniforms){
       float streak=hash(floor(world.xz*vec2(7.,84.)));
       float y=.23*(1.-exp(-.21*max(0.,world.z+3.4)));
       vec3 road=texture2D(art,vec2(x+world.x*.006, .24-y)).rgb;
-      vec3 reflection=texture2D(art,vec2(x+.014*(streak-.5),.28+y*1.7)).rgb;
-      vec3 color=road*.67+reflection*(.06+.21*grit)*streak+vec3(.008,.009,.017)*grit;
+      vec3 facade=texture2D(art,vec2(x+.014*(streak-.5),.28+y*1.7)).rgb;
+      vec3 color=road*.67+facade*(.06+.21*grit)*streak+vec3(.008,.009,.017)*grit;
       color+=vec3(.94,.27,.031)*flash*exp(-13.*abs(strike.x-q.x))*(.08+.6*streak);
       color+=vec3(.24,.48,.92)*sweep*exp(-7.*abs(q.x-traffic+.048*(streak-.5)))*(.08+grit*.59);
       color+=vec3(.78,.023,.043)*sweep*exp(-11.*abs(q.x-traffic+.38+.09*(streak-.5)))*grit*.47;
+      vec2 uv=vec2(q.x+.008*(grit-.5)+.021*(streak-.5),1.-q.y+(grit-.5)*.009);
+      vec4 mirrored=texture2D(reflection,uv);
+      float brushed=mix(.12,.61,grit)*(.65+.5*streak)*mirrorGain;
+      color*=vec3(.66,.67,.79);
+      color+=vec3(.06,.17,.43)*exp(-99.*pow(abs(q.x-.18+.1*(streak-.5)),2.))*grit;
+      color+=vec3(.54,.035,.079)*exp(-94.*pow(abs(q.x-.79+.1*(streak-.5)),2.))*grit;
+      color=color*(1.-mirrored.a*brushed)+mirrored.rgb*brushed;
       color*=1.-.79*max(shade(feet.xy,streak-.5),shade(feet.zw,grit-.5));
       float gold=abs(mod(world.x+1.075,2.15)-1.075+.12*(streak-.5));
       color+=vec3(.49,.25,.06)*grit*exp(-18.*gold-2.*abs(world.z+2.19));
@@ -133,6 +170,11 @@ export async function setupArena(canvas){
   texture.colorSpace=T.SRGBColorSpace
   const uniforms=club(scene,texture)
   const road=street(scene,uniforms)
+  // Mirror just the two moving fighters into a small texture. Reuse the
+  // main skeletons and exclude the road and facade to avoid feedback.
+  const mirror=new T.PerspectiveCamera()
+  const puddles=new T.WebGLRenderTarget(416,224,{depthBuffer:true})
+  uniforms.reflection.value=puddles.texture
   const streetView=createStreet(scene,camera)
   scene.add(new T.HemisphereLight(0xfff3e0,0x7760af,1.55))
   function light(color,intensity,x,y,z){
@@ -147,6 +189,7 @@ export async function setupArena(canvas){
   const point=new T.Vector3()
   const spark=new T.PointLight(0xffc458,0,6,1.7)
   scene.add(spark)
+  scene.traverse(o=>{if(o.isLight)o.layers.enable(1)})
   const shadows=[shadow(),shadow()]
   scene.add(...shadows)
   const specials=createSpecials(scene)
@@ -186,8 +229,8 @@ export async function setupArena(canvas){
     const distance=Math.abs(a.x-b.x)
     const rise=Math.max(a.y,b.y)
     let focus=(a.x+b.x)/2
-    let framing=Math.max(4.34+rise*1.5,(distance+3.2)/camera.aspect)
-    let targetY=1.52+rise*.62
+    let framing=Math.max(3.97+rise*1.38,(distance+2.94)/camera.aspect)
+    let targetY=1.56+rise*.60
     const tiny=p=>p.id==='joe-rogan'
     if(tiny(a)&&tiny(b)){
       framing=Math.max(2.21+rise,(distance+1.64)/camera.aspect)
@@ -261,6 +304,7 @@ export async function setupArena(canvas){
     uniforms.traffic.value=traffic
     uniforms.sweep.value=sweep
     uniforms.night.value=star?1.17:charge*.64+spin*.42
+    uniforms.crash.value=motion&&(heavy||hit?.type==='burst')?force:0
     uniforms.flash.value=motion?force*(heavy?.86:.45):0
     key.intensity=star?1.36:1.86
     blue.intensity=3+1.46*sweep+charge*2
@@ -272,6 +316,17 @@ export async function setupArena(canvas){
       const v=dust.attributes.position
       motes.forEach(([x,y,z],i)=>v.setXYZ(i,x+.27*Math.sin(time*.6+i),(y+time*(.15+.02*(i%7)))%6,z))
       v.needsUpdate=true
+    }
+    const reflect=!!rigs.length&&!star&&camera.aspect>1.1
+    uniforms.mirrorGain.value=reflect?1:0
+    if(reflect){
+      mirror.copy(camera);mirror.layers.set(1)
+      mirror.position.y=-camera.position.y
+      mirror.lookAt(cx,-cy,0)
+      renderer.setRenderTarget(puddles)
+      renderer.setClearAlpha(0)
+      renderer.render(scene,mirror)
+      renderer.setRenderTarget(null)
     }
     renderer.render(scene,camera)
   }
@@ -288,7 +343,7 @@ export async function setupArena(canvas){
     for(const f of rigs){scene.remove(f.root);f.dispose()}
     rigs=next
     pair=key
-    for(const f of rigs)scene.add(f.root)
+    for(const f of rigs){f.root.traverse(o=>o.layers.enable(1));scene.add(f.root)}
   }
   return draw
 }

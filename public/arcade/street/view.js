@@ -1,4 +1,6 @@
 import {enemyLook} from './enemies.js'
+import {litPose} from '../ring/ink.js'
+import {uniform,accessories} from './kit.js'
 import {specialTitles} from '../../special-titles.js'
 import {matchScale} from '../../powers.js'
 import {stops,stats} from './index.js'
@@ -14,6 +16,43 @@ const look=(g,p)=>p.comic?g.fighterLook(p.comic,p.index):{
 const beam=(c,x,y,w,h,color)=>shape(c,[x+6,y,x+w,y,x+w-6,y+h,x,y+h],color)
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 const lights=['#ff8929','#ffb146','#40d5dc','#f12f57','#50ffbe']
+const sizeOf=p=>p.comic?1.26*matchScale(p.comic.id):p.type==='booker'?1.42:1.11
+function night(c,t,neon){
+  // The two pools of light face each other across the sidewalk. The back
+  // row stays readable while the foreground catches a stronger rim.
+  c.save()
+  c.globalCompositeOperation='lighter'
+  for(const d of [-1,1]){
+    const x=640+d*506,foot=x-d*214
+    const color=d<0?'#1c93ff':neon
+    shape(c,[x-42,64,x+35,64,foot+191,539,foot-208,539],grad(c,64,475,color+'45',color+'1b',color+'00'))
+    glow(c,x,129,213,color+'60')
+    c.save();c.translate(foot,526);c.scale(1,.17)
+    glow(c,0,0,353,color+'4e');c.restore()
+    for(let i=0;i<18;i++){
+      const h=(i*159+t*(i%3+1)*16)%406
+      const px=foot+(i*89)%226-113+d*h*.42+9*Math.sin(t+i)
+      rect(c,px,530-h,1+i%3,2,'#ffeebe8e')
+    }
+  }
+  c.restore()
+}
+function vent(c,x,t){
+  c.save();c.translate(x,613)
+  oval(c,0,0,94,21,'#110f28b8','#ebbb938c',2)
+  oval(c,0,0,84,18,'#43345291','#080715bb',3)
+  for(let i=-6;i<=6;i++){
+    const h=Math.sqrt(49-i*i)*1.65
+    line(c,[i*11-2,-h,i*11+2,h],'#080918e8',5)
+    line(c,[i*11+1,-h,i*11+5,h],'#f1b5a77d',1)
+  }
+  for(let i=0;i<7;i++){
+    const u=(t*.46+i*.143)%1
+    c.globalAlpha=.48*(1-u)
+    glow(c,Math.sin(i*4+u*2)*41+u*30,-u*142,35+55*u,'#cdbdff6b')
+  }
+  c.restore()
+}
 function road(g,s,t){
   const c=g.ctx
   for(let j=s.stop;j<=Math.min(stops.length-1,s.stop+1);j++){
@@ -49,6 +88,8 @@ function road(g,s,t){
     for(let j=0;j<8;j++)rect(c,x+(31*j)%64,654+j%6,4+j,1,'#1d0a20a1')
   }
   for(const y of [495,577,680])line(c,[0,y,1280,y],'#d9bbff18',2)
+  night(c,t,lights[s.stop])
+  for(const x of [268,1540,3348,4057,6130])if(Math.abs(x-s.camera-640)<790)vent(c,x-s.camera,t)
   for(let j=1;j<stops.length;j++){
     const x=j*1280-s.camera
     if(x< -120||x>1390)continue
@@ -69,7 +110,7 @@ function road(g,s,t){
 }
 // Ground markers are drawn below the full cast so they never tint nearby faces.
 function floorMark(c,p){
-  const hero=!!p.comic, size=p.type==='booker'?1.28:hero?matchScale(p.comic.id):.91
+  const hero=!!p.comic, size=sizeOf(p)
   const r=54*size
   c.save();c.translate(p.x,p.y)
   c.save();c.scale(1,.23);glow(c,0,0,r*1.66,'#070012e0');c.restore()
@@ -102,19 +143,23 @@ function floorMark(c,p){
 }
 function actor(g,p,t){
   const c=g.ctx, hero=!!p.comic, color=hero?colors[p.index]:red
-  const size=p.type==='booker'?1.28:hero?matchScale(p.comic.id):.91, f=look(g,p)
+  const size=sizeOf(p), f=look(g,p)
   const progress=Math.min(1,p.age/p.length)
   const floor=p.y-p.z
   c.save()
   if(p.inv&&p.hp&&p.inv%7<2)c.globalAlpha=.65
-  c.translate(p.x,floor)
-  c.scale(size,size)
   const action=p.z&&(p.action==='idle'||p.action==='run')?'jump':p.action
-  if(!hero||!g.body(c,p.comic.id,0,0,199,p.dir,action,progress,t)){
-    c.translate(0,-600)
-    g.paintFighter(c,{x:0,y:600-p.z*.001,vx:p.dir,dir:p.dir,action:p.action,progress,
-      stunnedBy:p.stunnedBy},f,t)
-  }else if((action==='attack'||action==='kick')&&progress>.23&&progress<.55){
+  litPose(c,p.x,floor,layer=>{
+    layer.scale(size,size)
+    if(hero&&!f.portrait&&g.body(layer,p.comic.id,0,0,199,p.dir,action,progress,t))return
+    layer.save();layer.translate(0,-600)
+    g.paintFighter(layer,{x:0,y:600-p.z*.001,vx:p.dir,dir:p.dir,action:p.action,progress,
+      stunnedBy:p.stunnedBy},uniform(layer,f,p.dir),t)
+    layer.restore()
+    if(hero)accessories(layer,p,f,t,progress)
+  },{reflection:!p.z,flash:!reduced?.matches&&action==='hit'&&p.age<4 ? .48 : 0})
+  c.translate(p.x,floor);c.scale(size,size)
+  if((action==='attack'||action==='kick')&&progress>.23&&progress<.55){
     const kick=action==='kick',u=(progress-.23)/.32
     c.scale(p.dir,1)
     c.globalAlpha*=Math.sin(u*Math.PI)
@@ -133,27 +178,42 @@ function actor(g,p,t){
     return
   }
   if(!hero&&p.type==='filmer'&&p.action!=='hit'){
-    c.save();c.translate(p.x+49*p.dir,floor-132);c.rotate(.07*p.dir)
+    c.save();c.translate(p.x+49*size*p.dir,floor-132*size);c.rotate(.07*p.dir)
     rect(c,-10,-20,24,40,ink);rect(c,-7,-17,18,34,cyan);oval(c,0,-11,4,4,red)
     c.restore()
   }
 }
-function label(c,p,t,placed,camera){
+function label(c,p,t,placed,camera,ceiling){
   if(!p.hp)return
   const hero=!!p.comic,color=hero?colors[p.index]:red
-  const size=p.type==='booker'?1.28:hero?matchScale(p.comic.id):.91
-  const span=hero?24:p.wind?74:52
-  const center=Math.max(camera+span,Math.min(camera+1280-span,p.x))
+  const size=sizeOf(p)
+  const span=hero?25:p.wind?75:62
+  const h=p.wind?51:32
   const base=p.y-p.z-204*size-(hero&&size<1?8:0)
-  let y=base
-  // Stack nameplates above busy scrums without pushing an actor out of its lane.
-  for(const r of placed){
-    if(Math.abs(center-r.x)<span+r.span&&Math.abs(y-r.y)<r.h)y=r.y-r.h
+  // Start above the actor, then try adjacent gaps when the signature strip
+  // leaves no headroom. Never clamp two different tags into the same slot.
+  let center,y
+  const anchor=Math.max(camera+span+8,Math.min(camera+1272-span,p.x))
+  const row=Math.max(ceiling+h,base)
+  outer:for(const dy of [0,-39,-78,39,78,117]){
+    const bottom=row+dy
+    if(bottom-h<ceiling||bottom>620)continue
+    for(const dx of [0,-56,56,-112,112,-168,168,-224,224,-280,280,-336,336]){
+      if(Math.abs(dx)>112&&hero&&dy<=0)continue
+      const x=anchor+dx
+      if(x-span<camera+6||x+span>camera+1274)continue
+      if(placed.some(r=>Math.abs(x-r.x)<span+r.span+3&&bottom+5>r.top&&bottom-h<r.bottom+5))continue
+      center=x;y=bottom;break outer
+    }
   }
-  placed.push({x:center,y,span,h:p.wind?51:34})
-  placed.sort((a,b)=>b.y-a.y)
-  y=Math.max(137,y)
-  if(base-y>24&&hero)line(c,[p.x,base-6,center,y],color+'90',2)
+  if(y===undefined)return
+  placed.push({x:center,top:y-h,bottom:y+3,span})
+  if(Math.abs(p.x-center)>35||base-y>24){
+    const edge=Math.max(ceiling,base)
+    const length=Math.hypot(p.x-center,edge-y)
+    const reach=Math.min(1,34/length)
+    line(c,[center+(p.x-center)*reach,y+(edge-y)*reach,center,y],hero?color+'ac':'#ffefe27d',2)
+  }
   c.save();c.translate(center-p.x,0)
   if(hero){
     shape(c,[p.x-23,y-28,p.x+23,y-28,p.x+18,y-5,p.x+5,y-5,p.x,y+2,p.x-5,y-5,p.x-23,y-5],color,ink,3)
@@ -183,6 +243,23 @@ function effect(g,e,t){
   }else if(e.kind==='fee'){
     oval(c,e.x,e.y,u*227,u*98,'#ff325448',red,6)
     for(let i=0;i<8;i++)text(c,'$',e.x+Math.cos(i*.785)*190*u,e.y-180*u+Math.sin(i*.785)*66,31,30,gold,4)
+  }else if(e.kind==='hit'&&!reduced?.matches){
+    // Point the hot core and shrapnel along the impulse, away from the striker.
+    const tone=colors[e.owner.index]||gold
+    c.save();c.translate(e.x,e.y);c.scale(e.hitDir||1,1)
+    c.globalAlpha=1-u*u
+    glow(c,0,0,109,tone+'96')
+    for(let i=0;i<12;i++){
+      const a=(i*3.73%3.5)-1.75
+      const r=(i*53%84+71)*(.22+u)
+      const x=Math.cos(a),y=Math.sin(a),n=5*(1-u)+1
+      shape(c,[x*r*.48+y*n,y*r*.48-x*n,x*r,y*r+21*u*u,x*r*.74-y*n,y*r*.74+x*n],i%3?gold:tone)
+    }
+    const h=(1-u)*72
+    shape(c,[-h*.64,0,-14,-11,-25,-h,4,-18,h*.8,-h*.71,25,-8,h*1.5,1,13,15,43,h,-6,21,-22,h*.47,-18,10],tone,ink,3)
+    star(c,1,0,h*.7+3,gold)
+    star(c,-3,1,h*.54,white)
+    c.restore()
   }else g.paintEffect(c,{...e,progress:u},look(g,e.owner),t)
 }
 function hud(g,s,t,titles){
@@ -233,7 +310,7 @@ function hud(g,s,t,titles){
 }
 export function draw(g,s){
   const c=g.ctx,t=s.tick/60
-  road(g,s,t)
+  road(g,s,reduced?.matches?0:t)
   c.save()
   const still=reduced?.matches
   if(s.shake&&!still)c.translate(Math.sin(t*140)*s.shake,Math.cos(t*130)*s.shake)
@@ -244,10 +321,7 @@ export function draw(g,s){
     g.speedLines(c,solo?cast.x-s.camera:640,solo?cast.y-94*matchScale(cast.comic.id):420,solo?colors[cast.index]:gold,
       Math.min(1,(23-Math.min(...active.map(p=>p.age)))/12))
   }
-  // Work in screen coordinates before translating to the scrolling street.
-  // Enemy wind-ups, player tags and the revive meter stay in front.
-  const titles=specialTitles(c,s,t,casts.map(p=>({f:look(g,p),move:p.comic.move.name,
-    progress:p.age/p.length})),g.paintEffect,still,107)
+  c.save()
   c.translate(-s.camera,0)
   for(const p of casts){
     const progress=p.age/p.length
@@ -262,9 +336,21 @@ export function draw(g,s){
   for(const p of cast)floorMark(c,p)
   for(const p of cast)actor(g,p,t)
   for(const e of s.effects)effect(g,e,t)
-  const placed=[]
-  for(const p of s.players)label(c,p,t,placed,s.camera)
-  for(const p of s.enemies)label(c,p,t,placed,s.camera)
+  c.restore()
+  // Keep projectiles and status icons behind the title strip. The menu
+  // stays in screen space even while the street scrolls between clubs.
+  const titles=specialTitles(c,s,t,casts.map(p=>({f:look(g,p),move:p.comic.move.name,
+    progress:p.age/p.length})),g.paintEffect,still,107)
+  c.translate(-s.camera,0)
+  const placed=cast.filter(p=>p.hp).map(p=>({
+    x:p.x,top:p.y-p.z-198*sizeOf(p),bottom:p.y-p.z-130*sizeOf(p),span:33*sizeOf(p)
+  }))
+  // A signature can persist a few frames after its caster is hit, so reserve
+  // the tallest panel until the shared title renderer has cleared the strip.
+  const ceiling=titles?231:106
+  for(const p of s.players)label(c,p,t,placed,s.camera,ceiling)
+  for(const p of s.enemies)if(p.wind)label(c,p,t,placed,s.camera,ceiling)
+  for(const p of s.enemies)if(!p.wind)label(c,p,t,placed,s.camera,ceiling)
   c.restore()
   hud(g,s,t,titles)
 }

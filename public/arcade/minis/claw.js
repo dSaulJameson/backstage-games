@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { backdrop, box, cut, glow, noise, ramp, reducedMotion } from './fairground.js';
 import { character, clock, oval, circle } from './graphics.js';
 // Comic Claw: everyone shares one big prize cabinet. Steer your claw along
 // the rail, drop it on a prize and hope it holds all the way to your chute.
@@ -751,15 +752,20 @@ function drawDoll(g, s, p) {
     oval(ctx, r * 0.62, r * 0.32, r * 0.22, r * 0.34, b.fill);
     circle(ctx, -r * 0.66, r * 0.58, r * 0.15, b.trim);
     circle(ctx, r * 0.66, r * 0.58, r * 0.15, b.trim);
-    ctx.fillStyle = b.fill;
+    ctx.fillStyle = ramp(ctx,-r*.1,r,b.fill,'#311235',b.fill,b.fill,'#311235');
     ctx.beginPath();
     ctx.ellipse(0, r * 0.45, r * 0.56, r * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
     oval(ctx, 0, r * 0.52, r * 0.3, r * 0.3, b.trim + 'aa');
+    ctx.save();
+    ctx.setLineDash([3,3]);
+    ctx.lineWidth=1.4;ctx.strokeStyle='#fff8e7aa';ctx.stroke();
+    ctx.restore();
     // Plush head with little ears
     circle(ctx, -r * 0.6, -r * 0.72, r * 0.2, b.fill);
     circle(ctx, r * 0.6, -r * 0.72, r * 0.2, b.fill);
-    circle(ctx, 0, -r * 0.3, r * 0.68, b.fill);
+    for(const sign of [-1,1])circle(ctx,sign*r*.6,-r*.72,r*.12,b.trim);
+    circle(ctx, 0, -r * 0.3, r * 0.68, ramp(ctx,-r,r*1.4,b.trim,b.fill,b.fill,'#241331'));
     fy = -r * 0.3;
     frx = fry = r * 0.56;
   }
@@ -982,6 +988,7 @@ function drawFallbackClaw(ctx, cx, ctop, open, team, soot) {
   ctx.save();
   ctx.translate(cx, ctop);
   ctx.scale(CLAW_K, CLAW_K);
+  const chrome = soot ? metal : ramp(ctx,0,100,'#eefcff','#7991ba','#ecfaff','#98a9c4','#ffffff');
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // The back prong, then the two front prongs.
@@ -990,7 +997,7 @@ function drawFallbackClaw(ctx, cx, ctop, open, team, soot) {
       [[x, top + 30], [x, top + 62], [x, top + TIP - 14]] :
       [[x + side * 12, top + 30], [x + side * (20 + open * 22), top + 60], [x + side * (6 + open * 38), top + TIP]];
     const [tx, ty] = pts[2];
-    for (const [color, width] of [[dark, side ? 11 : 7], [metal, side ? 6 : 3]]) {
+    for (const [color, width] of [[dark, side ? 11 : 7], [chrome, side ? 6 : 3]]) {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.beginPath();
@@ -1000,9 +1007,13 @@ function drawFallbackClaw(ctx, cx, ctop, open, team, soot) {
       if (side) ctx.lineTo(tx - side * 9, ty - 5);
       ctx.stroke();
     }
+    if(side){
+      circle(ctx,...pts[1],7,dark);
+      circle(ctx,...pts[1],4,soot?metal:team.light);
+    }
   }
   // Hub
-  g2box(ctx, x - 26, top, 52, 36, 12, soot ? '#2b2b30' : '#aab4c0', dark);
+  g2box(ctx, x - 26, top, 52, 36, 12, soot ? '#2b2b30' : ramp(ctx,0,36,'#e8efff','#657f9e','#101d3b'), dark);
   ctx.fillStyle = soot ? '#2b2b30' : '#e8edf3';
   ctx.fillRect(x - 20, top + 4, 40, 6);
   g2box(ctx, x - 24, top + 16, 48, 10, 5, team.color, team.dark);
@@ -1166,100 +1177,84 @@ function drawLegend(g, s) {
 
 // ---------------------------------------------------------------- fallback art
 
-let tentCache = null;
-// A canvas version of the carnival cabinet, laid out like mg_claw_bg.
-function drawFallbackTent(g, s) {
-  const { ctx } = g;
-  if (!tentCache && typeof document !== 'undefined') {
-    const c = document.createElement('canvas');
-    c.width = 1280;
-    c.height = 720;
-    const x = c.getContext('2d');
-    // Tent stripes and the floor
-    for (let i = 0; i < 1280; i += 64) {
-      x.fillStyle = (i / 64) % 2 ? '#5b2d55' : '#46213f';
-      x.fillRect(i, 0, 64, 720);
-    }
-    x.fillStyle = '#3a1a2c';
-    x.fillRect(0, 690, 1280, 30);
-    // Side shelves of decorations
-    for (const sx of [0, 1222]) {
-      x.fillStyle = '#7a1d2a';
-      x.fillRect(sx, 140, 58, 540);
-      x.fillStyle = '#c9a052';
-      for (let y = 220; y < 680; y += 80) x.fillRect(sx, y, 58, 6);
-    }
-    // Cabinet body
-    const body = x.createLinearGradient(0, 100, 0, 700);
-    body.addColorStop(0, '#b3202f');
-    body.addColorStop(1, '#7a1220');
-    x.fillStyle = body;
-    x.beginPath();
-    x.roundRect(62, 104, 1156, 590, 34);
-    x.fill();
-    x.strokeStyle = '#e0b860';
-    x.lineWidth = 5;
-    x.stroke();
-    // Top crest
-    x.fillStyle = '#b3202f';
-    x.beginPath();
-    x.ellipse(640, 112, 220, 26, 0, Math.PI, 0);
-    x.fill();
-    x.stroke();
-    // Glass box: warm cream back wall with spotlights
-    x.fillStyle = '#e0b860';
-    x.beginPath();
-    x.roundRect(GLASS.x0 - 10, GLASS.y0 - 10, GLASS.x1 - GLASS.x0 + 20, GLASS.y1 - GLASS.y0 + 20, 26);
-    x.fill();
-    const back = x.createLinearGradient(0, GLASS.y0, 0, GLASS.y1);
-    back.addColorStop(0, '#f8e7c8');
-    back.addColorStop(1, '#ead1a8');
-    x.fillStyle = back;
-    x.beginPath();
-    x.roundRect(GLASS.x0, GLASS.y0, GLASS.x1 - GLASS.x0, GLASS.y1 - GLASS.y0, 18);
-    x.fill();
-    for (let i = 0; i < 5; i++) {
-      const lx = 270 + i * 186, spot = x.createRadialGradient(lx, GLASS.y0 + 10, 4, lx, GLASS.y0 + 40, 170);
-      spot.addColorStop(0, 'rgba(255,248,225,0.9)');
-      spot.addColorStop(1, 'rgba(255,248,225,0)');
-      x.fillStyle = spot;
-      x.fillRect(lx - 180, GLASS.y0, 360, 230);
-    }
-    // Side glass panels
-    x.fillStyle = 'rgba(255,255,255,0.22)';
-    x.fillRect(GLASS.x0 + 4, GLASS.y0 + 6, 70, GLASS.y1 - GLASS.y0 - 12);
-    x.fillRect(GLASS.x1 - 74, GLASS.y0 + 6, 70, GLASS.y1 - GLASS.y0 - 12);
-    // Snow floor
-    x.fillStyle = '#ffffff';
-    x.beginPath();
-    x.moveTo(GLASS.x0 + 8, GLASS.y1 - 4);
-    for (let px = GLASS.x0 + 8; px <= GLASS.x1 - 8; px += 24) x.lineTo(px, 506 + Math.sin(px * 0.05) * 5 + Math.sin(px * 0.013) * 4);
-    x.lineTo(GLASS.x1 - 8, GLASS.y1 - 4);
-    x.closePath();
-    x.fill();
-    x.fillStyle = '#e4ecf5';
-    x.fillRect(GLASS.x0 + 8, 540, GLASS.x1 - GLASS.x0 - 16, 16);
-    // The chute doors
-    for (const cx of CHUTES) {
-      x.fillStyle = '#c9a052';
-      x.beginPath();
-      x.roundRect(cx - 112, 578, 224, 108, 16);
-      x.fill();
-      x.fillStyle = '#f3e4c8';
-      x.beginPath();
-      x.roundRect(cx - 98, 592, 196, 82, 10);
-      x.fill();
-      x.fillStyle = '#e0b860';
-      x.fillRect(cx - 26, 584, 52, 8);
-    }
-    tentCache = c;
+function prizePalace(c) {
+  c.fillStyle=ramp(c,0,720,'#140726','#39134e','#0b1227');
+  c.fillRect(0,0,1280,720);
+  for(let i=0;i<40;i++) {
+    const x=i*33;
+    box(c,x,0,22,720,6,i%2?'#170e2870':'#650c3c40');
   }
-  if (tentCache) ctx.drawImage(tentCache, 0, 0);
-  // String lights along the top
-  const fast = s.t >= FINAL ? 3 : 1;
-  for (let i = 0; i < 10; i++) {
-    const bx = 205 + i * 97, by = 92 - Math.sin(i / 9 * Math.PI) * 10, on = (Math.floor(s.t * 4 * fast) + i) % 3 !== 0;
-    circle(ctx, bx, by, on ? 10 : 8, on ? '#fff2b8' : '#b08840');
-    if (on) circle(ctx, bx, by, 16, 'rgba(255,240,180,0.25)');
+  const brass=ramp(c,90,610,'#fff3aa','#eb9f42','#fff2a0','#a45422','#ffeea5');
+  for(const x of [30,1250]){
+    glow(c,x,325,310,'#ff376e7e');
+    box(c,x-8,104,16,560,7,'#110627');
+    box(c,x-3,110,6,549,3,'#fe5c91');
+    box(c,x-1,110,2,549,1,'#ffe5b8');
+    for(let i=0;i<14;i++){
+      const y=i*43+82;
+      glow(c,x,y,28,'#ff4aaacd');
+      circle(c,x,y,7,'#fff3c2');
+    }
+  }
+  box(c,56,88,1168,614,44,brass);
+  box(c,62,94,1156,602,39,ramp(c,94,602,'#fe4467','#a50c40','#40164b','#651946','#260f33'));
+  box(c,76,127,1130,451,36,'#390e31');
+  box(c,83,135,1116,437,29,brass);
+  box(c,89,142,1104,424,25,'#0b091e');
+  box(c,96,150,1092,410,17,ramp(c,150,410,'#090e2c','#27235a','#693574','#df5988'));
+  c.save();c.clip();
+  // Backlit sunburst with a glassy stepped plinth.
+  for(let i=0;i<40;i++){
+    const a=i*Math.PI/20;
+    cut(c,'#fff0e910',640,461,640+Math.cos(a)*740,461+Math.sin(a)*740,
+      640+Math.cos(a+.08)*740,461+Math.sin(a+.08)*740);
+  }
+  for(let j=0;j<170;j++){
+    const x=noise(j)*1090+96,y=noise(j+340)*327+169;
+    const r=noise(j+246)*4;
+    cut(c,'#fffaed80',x-r,y,x-r/5,y-r/3,x,y-2*r,x+r/4,y-r/5,x+r,y,x+r/5,y+r/3,x,y+2*r,x-r/4,y+r/5);
+  }
+  for(let j=0;j<6;j++){
+    const x=184+j*182;
+    const tint=j%2?'#59eeff':'#ff91cd';
+    glow(c,x,152,155,tint+'a0');
+    cut(c,ramp(c,150,290,tint+'42',tint+'00'),x-41,150,x+41,150,x+132,440,x-132,440);
+    box(c,x-58,150,116,5,2,'#fff6f8');
+  }
+  for(const x of [97,1116]){
+    box(c,x,150,72,408,1,'#1109354d');
+    box(c,x+34,152,3,364,1,'#fcbded8a');
+    for(let j=0;j<7;j++){
+      const y=211+j*43;
+      glow(c,x+35,y,27,'#d387f5b0');
+      cut(c,'#fff8c2',x+25,y,x+35,y-14,x+45,y,x+35,y+14);
+    }
+  }
+  c.fillStyle=ramp(c,495,65,'#ffdecd','#de7eb6','#7142a1');
+  c.fillRect(96,495,1092,66);
+  for(let j=0;j<17;j++){
+    const x=106+j*67;
+    cut(c,'#fff5ff45',x,495,x+4,495,x+4+(x-640)*.18,561,x+(x-640)*.18,561);
+  }
+  box(c,96,534,1092,7,3,'#ffd6da');
+  c.restore();
+  for(const x of CHUTES)box(c,x-115,577,230,111,15,brass);
+  box(c,404,70,472,68,29,brass);
+  box(c,409,75,462,58,25,ramp(c,73,60,'#5b163d','#260e35'));
+  c.font='italic 38px Anton, sans-serif';c.textAlign='center';
+  c.shadowColor='#ff456b';c.shadowBlur=12;c.fillStyle='#fff7bb';
+  c.fillText('★   PRIZE PALACE   ★',640,118);
+}
+
+function drawFallbackTent(g,s){
+  const {ctx}=g;
+  backdrop(ctx,prizePalace);
+  const pace=reducedMotion?.matches?0:s.t>=FINAL?11:5;
+  for(let i=0;i<20;i++){
+    const x=103+i%10*31+(i>=10?796:0);
+    const lit=(Math.floor(s.t*pace)+i)%4!==0;
+    circle(ctx,x,110,9,'#711536');
+    if(lit) glow(ctx,x,110,22,'#ffa347dd');
+    circle(ctx,x,110,lit?6:5,lit?'#fffcc1':'#c66253');
   }
 }

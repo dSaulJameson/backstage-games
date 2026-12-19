@@ -428,6 +428,10 @@ async function begin(next,player){
     const who=socket?(i===seat?'YOU':'RIVAL'):i===0?'P1':mode==='cpu'?'CPU':'P2'
     el.dataset.id=p.id
     el.innerHTML='<div class="name"><strong>'+names[p.id]+'</strong><small>'+who+'</small><i></i><i></i></div><div class="health"><div></div><b></b></div><div class="power"><b></b></div><div class="tag"></div>'
+    const badge=document.createElement('div')
+    badge.className='mug'
+    badge.append(artFor(cast.get(p.id),badge,true))
+    el.prepend(badge)
   })
   render()
 }
@@ -479,6 +483,7 @@ function render(){
     const side=sides[i]
     const health=side.querySelector('.health')
     health.style.setProperty('--life',p.hp/250)
+    dynamicClass(side,'critical',p.hp<=50)
     side.querySelectorAll('i').forEach((v,n)=>dynamicClass(v,'lit',n<p.wins))
     const power=side.querySelector('.power')
     power.style.setProperty('--energy',p.energy/100)

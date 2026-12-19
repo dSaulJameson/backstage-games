@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { setPiece } from './sets.js';
 import { character, clock, oval, circle } from './graphics.js';
 
 // Spotlight Dodge: telegraphed beams sweep the workshop floor; hop over them or step aside.
@@ -310,8 +311,7 @@ export default {
 
   draw(g, s, dt) {
     const { ctx } = g;
-    if (!g.background('mg_lasers_bg', '#1d2433')) drawFallbackRoom(g);
-    g.box(F.x0-4,F.y0-4,F.x1-F.x0+8,F.y1-F.y0+8,7,'#151533a8','#6dfaff88',3);
+    setPiece(g,'lasers',s.t);
     drawFloorGrid(ctx, s.t);
 
     // Beams are clipped to the floor.
@@ -353,14 +353,6 @@ export default {
   },
 };
 
-function drawFallbackRoom(g) {
-  const { ctx } = g;
-  ctx.fillStyle = '#3a2a22';
-  ctx.fillRect(0, 0, g.w, 110);
-  ctx.fillStyle = '#2a2f3a';
-  ctx.fillRect(0, 110, g.w, g.h - 110);
-  g.box(F.x0 - 14, F.y0 - 14, F.x1 - F.x0 + 28, F.y1 - F.y0 + 28, 10, '#253a5c', '#3c4f70', 3);
-}
 
 function drawFloorGrid(ctx, t) {
   ctx.strokeStyle = '#8fb6ff14';
@@ -380,14 +372,15 @@ function drawFloorGrid(ctx, t) {
 function drawWarning(g, s, b, geo) {
   const { ctx } = g, left = b.t0 + b.warn - s.t, pulse = 0.45 + 0.45 * Math.abs(Math.sin(s.t * (left < 0.4 ? 22 : 10)));
   ctx.globalAlpha = pulse;
-  ctx.strokeStyle = '#ff4d5e';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#3e102d';
+  ctx.lineWidth = 8;
   ctx.setLineDash([14, 10]);
   ctx.lineDashOffset = -s.t * 60;
   ctx.beginPath();
   ctx.moveTo(geo.x1, geo.y1);
   ctx.lineTo(geo.x2, geo.y2);
   ctx.stroke();
+  ctx.strokeStyle='#ff9a83';ctx.lineWidth=4;ctx.stroke();
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   // Direction arrows for moving beams.
@@ -475,7 +468,8 @@ function drawRunner(g, s, p) {
   ctx.globalAlpha = blink ? 0.35 : 1;
   g.character(p.x, p.y, p.character, p.team, { scale: 0.92, pose, flip: p.dir < 0, bob: lift + (p.moving && !p.hop ? Math.abs(Math.sin(s.t * 20)) * 3 : 0) });
   ctx.globalAlpha = 1;
-  const name = character(p.character).name, w = Math.max(60, name.length * 9.5 + 22), y = p.y - 98 - lift;
+  const name = character(p.character).name, w = Math.max(60, name.length * 9.5 + 22);
+  const y = p.y - lift < 192 ? p.y+24 : p.y - 120 - lift;
   g.box(p.x - w / 2, y - 12, w, 24, 11, team.dark + 'e6', team.light, 1.5);
   g.text(name, p.x, y, { size: 15, color: '#ffffff' });
   let hx = p.x - (HEARTS - 1) * 9;

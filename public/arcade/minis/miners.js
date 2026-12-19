@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { backdrop, box, cut, glow, noise, ramp, fir, reducedMotion } from './fairground.js';
 import { character, clock, circle } from './graphics.js';
 
 // Dig for Material: dig down through a cutaway of the backyard for gems. Deeper
@@ -384,8 +385,7 @@ export default {
 
   draw(g, s, dt) {
     const { ctx, teams } = g;
-    const art = g.background('mg_miners_bg', '#2a201b');
-    if (!art) drawSurfaceFallback(ctx);
+    backdrop(ctx, mineShaft);
 
     const shake = s.shakeT < 0.35 ? (1 - s.shakeT / 0.35) * 7 : 0;
     const ox = shake ? Math.sin(s.t * 83) * shake : 0, oy = shake ? Math.cos(s.t * 71) * shake : 0;
@@ -393,8 +393,11 @@ export default {
     ctx.translate(ox, oy);
 
     // Tunnels first, then the blocks over them.
-    ctx.fillStyle = '#0f0906a8';
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (s.cells[idx(c, r)] === EMPTY) ctx.fillRect(cellX(c), cellY(r), CELL, CELL);
+    // Warm helmet light spills around the edges of newly excavated rock.
+    for (const p of s.players) {
+      const {x,y} = minerPos(p);
+      glow(ctx,x,y,100,'#ffb85480');
+    }
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const k = idx(c, r), t = s.cells[k];
@@ -411,12 +414,14 @@ export default {
         if (s.crack[k] > 0.02) drawCrack(ctx, x, y, s.crack[k]);
       }
     }
-    // Depth shading so the bottom feels deep.
-    const deep = depthShade();
-    if (deep) ctx.drawImage(deep, 0, Y0, 1280, ROWS * CELL);
-    // bedrock strip
-    const bed = bedrockArt();
-    if (bed) ctx.drawImage(bed, 0, Y0 + ROWS * CELL, 1280, 720 - Y0 - ROWS * CELL);
+    const bedY=Y0+ROWS*CELL;
+    if(!reducedMotion?.matches)for(let i=0;i<46;i++){
+      const x=noise(i)*1280;
+      const t=(noise(i+8)+s.t*(.2+noise(i+2)*.35))%1;
+      ctx.globalAlpha=1-t;
+      circle(ctx,x+7*Math.sin(i+s.t),bedY+29-t*61,noise(i+7)*2.25,'#ffe589');
+    }
+    ctx.globalAlpha=1;
 
     for (const crate of s.crates) drawCrate(ctx, cellX(crate.c), cellY(crate.r), crate, s.t);
     for (const k of s.giftCells) drawGiftBeam(ctx, k, s.t);
@@ -448,43 +453,28 @@ function blockArt(type, r, variant) {
   const x = c.getContext('2d');
   if (!x) return (tileCache[key] = null);
   x.scale(SC, SC);
-  const dirt = [['#9a6438', '#7a4a28', '#b98250'], ['#8a5632', '#6a3e22', '#a87446'], ['#7a4a30', '#5a3420', '#956442'], ['#6a4030', '#4a2a1e', '#845440']][band];
-  const stone = [['#8c95a8', '#646c80', '#b4bccb'], ['#7e889c', '#586074', '#a6aec0'], ['#727c92', '#4e566a', '#98a2b6'], ['#68708a', '#454c62', '#8e96b0']][band];
+  const dirt = [['#92512d','#572829','#e49449'],['#834327','#481e26','#cd7347'],['#6b3430','#38182a','#b65939'],['#692439','#391029','#d2593b']][band];
+  const stone = [['#55729d','#1c3049','#a3d2e6'],['#43588e','#162543','#8aa8cf'],['#463e79','#171935','#8b82bf'],['#422e66','#1c152e','#936dbe']][band];
   const [base, dark, light] = type === STONE ? stone : dirt;
-  // chunky rounded slab with a bevel
-  x.fillStyle = dark;
-  x.beginPath();
-  x.roundRect(1, 1, CELL - 2, CELL - 2, 8);
-  x.fill();
-  const g = x.createLinearGradient(0, 0, CELL, CELL);
-  g.addColorStop(0, light);
-  g.addColorStop(0.45, base);
-  g.addColorStop(1, base);
-  x.fillStyle = g;
-  x.beginPath();
-  x.roundRect(2, 2, CELL - 5, CELL - 6, 7);
-  x.fill();
-  const rnd = (n) => ((Math.sin((band * 31 + variant * 17 + n) * 91.7) * 4317.3) % 1 + 1) % 1;
-  if (type === STONE) {
-    x.strokeStyle = dark;
-    x.lineWidth = 1.6;
-    x.beginPath();
-    x.moveTo(6 + rnd(1) * 8, 8 + rnd(2) * 6);
-    x.lineTo(18 + rnd(3) * 6, 16 + rnd(4) * 6);
-    x.lineTo(30, 12 + rnd(5) * 10);
-    x.moveTo(18 + rnd(3) * 6, 16 + rnd(4) * 6);
-    x.lineTo(14 + rnd(6) * 8, 30);
-    x.stroke();
-    x.fillStyle = '#ffffff30';
-    x.beginPath();
-    x.roundRect(6, 5, 12, 5, 3);
-    x.fill();
-  } else {
-    for (let n = 0; n < 5; n++) {
-      x.fillStyle = n % 2 ? dark : light + '90';
-      x.beginPath();
-      x.ellipse(6 + rnd(n * 3) * 26, 8 + rnd(n * 3 + 1) * 24, 2 + rnd(n * 3 + 2) * 2.5, 1.6 + rnd(n) * 1.5, 0, 0, Math.PI * 2);
-      x.fill();
+  const shift=noise(variant+band*4)*8;
+  x.fillStyle=type===STONE?'#0e162a':'#28101b';
+  x.fillRect(0,0,40,40);
+  // Each cut has a lit lip, a chipped face and a darker undercut.
+  cut(x,dark,1,7,7,1,32,1,39,7,39,33,32,39,7,39,1,32);
+  cut(x,ramp(x,2,35,light,base,base,dark),2,7,7,1,31,1,38,7,36,29,29,36,6,34,2,26);
+  cut(x,light,2,7,7,1,31,1,34,4,16+shift,3,6,6,3,16);
+  cut(x,'#fffadc5c',6,3,13+shift,2,4,7);
+  cut(x,'#1a0d293e',38,7,37,31,27,37,18-shift,36,29,25);
+  if(type===STONE){
+    cut(x,'#ffffff1f',3,10,17+shift,5,29,12,16,20,3,18);
+    cut(x,'#15214066',8,31,13,17,29,13,20,19);
+    cut(x,'#1211287d',22+shift,3,14,14,25,10,30,17,24,7,19,9);
+  }else{
+    for(let j=0;j<12;j++){
+      const u=5+noise(j+variant*17)*27,v=7+noise(j+variant*51+7)*24;
+      const r=1+noise(j+band*5)*3;
+      cut(x,j%3?'#2d0c1b67':'#fda4636a',u-r,v,u,v-r*.8,u+r,v,u,v+r);
+      cut(x,'#ffe7964a',u-r,v,u,v-r*.8,u+.6*r,v-.2*r);
     }
   }
   if (r === 0) {
@@ -499,70 +489,60 @@ function blockArt(type, r, variant) {
   return (tileCache[key] = c);
 }
 
-let deepCache;
-function depthShade() {
-  if (deepCache !== undefined) return deepCache;
-  if (typeof document === 'undefined') return (deepCache = null);
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = ROWS * CELL;
-  const x = c.getContext('2d');
-  if (!x) return (deepCache = null);
-  const g = x.createLinearGradient(0, 0, 0, c.height);
-  g.addColorStop(0, '#00000000');
-  g.addColorStop(1, '#1a0a2a55');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 64, c.height);
-  return (deepCache = c);
-}
-
-let bedCache;
-function bedrockArt() {
-  if (bedCache !== undefined) return bedCache;
-  if (typeof document === 'undefined') return (bedCache = null);
-  const h = 720 - Y0 - ROWS * CELL, c = document.createElement('canvas');
-  c.width = 1280;
-  c.height = h;
-  const x = c.getContext('2d');
-  if (!x) return (bedCache = null);
-  x.fillStyle = '#1c1422';
-  x.fillRect(0, 0, 1280, h);
-  for (let i = 0; i < 70; i++) {
-    const px = (i * 97.3) % 1280, py = (i * 37.1) % h;
-    x.fillStyle = i % 3 ? '#2c2236' : '#3a2e48';
-    x.beginPath();
-    x.ellipse(px, py, 14 + (i % 5) * 4, 6 + (i % 3) * 2, 0, 0, Math.PI * 2);
-    x.fill();
+function mineShaft(c){
+  c.fillStyle=ramp(c,0,Y0,'#0a1430','#53508d','#ffaf66');
+  c.fillRect(0,0,1280,Y0);
+  for(let j=0;j<20;j++){
+    const x=j*70,y=43+noise(j)*48;
+    cut(c,'#27396a',x-92,117,x,y,x+98,117);
+    cut(c,'#99b8dc',x-32,y+26,x,y,x+31,y+23,x,y+12,x-7,y+21,x-9,y+16);
   }
-  x.fillStyle = '#00000060';
-  x.fillRect(0, 0, 1280, 3);
-  return (bedCache = c);
-}
-
-function drawSurfaceFallback(ctx) {
-  const sky = ctx.createLinearGradient(0, 0, 0, Y0);
-  sky.addColorStop(0, '#0c1640');
-  sky.addColorStop(1, '#27357a');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 1280, Y0);
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 40; i++) ctx.fillRect((i * 131) % 1280, (i * 47) % 90, 2, 2);
-  ctx.fillStyle = '#f4f8ff';
-  ctx.fillRect(0, Y0 - 8, 1280, 8);
-  // little cabin
-  ctx.fillStyle = '#9a3426';
-  ctx.fillRect(590, 70, 100, 40);
-  ctx.fillStyle = '#f4f8ff';
-  ctx.beginPath();
-  ctx.moveTo(578, 74);
-  ctx.lineTo(640, 42);
-  ctx.lineTo(702, 74);
-  ctx.fill();
-  ctx.fillStyle = '#ffd66b';
-  ctx.fillRect(604, 82, 18, 16);
-  ctx.fillRect(658, 82, 18, 16);
-  ctx.fillStyle = '#2a201b';
-  ctx.fillRect(0, Y0, 1280, 720 - Y0);
+  for(let j=0;j<58;j++)fir(c,j*23,115,19+noise(j)*31);
+  for(let j=0;j<8;j++){
+    const x=55+j*166;
+    box(c,x,68,7,49,1,'#142139');
+    box(c,x-12,66,32,6,2,'#131937');
+    c.beginPath();c.moveTo(x,69);c.quadraticCurveTo(x+83,106,x+166,69);
+    c.lineWidth=2;c.strokeStyle='#211933';c.stroke();
+    for(let n=1;n<9;n++){
+      const px=x+n*166/9,py=72+74*(n/9)*(1-n/9);
+      glow(c,px,py,12,'#ff9948cb');circle(c,px,py,2,'#ffebac');
+    }
+  }
+  for (const x of [177,640,1103]){
+    box(c,x-60,80,120,35,1,'#421f32');
+    for(let i=-5;i<=5;i++)box(c,x+i*10,81,2,32,1,'#833a30');
+    box(c,x-20,85,40,30,6,'#0c152a');
+    for(const dx of [-40,40]){
+      glow(c,x+dx,96,37,'#ff81359c');
+      box(c,x+dx-9,87,18,15,1,'#ffe47b');
+      c.fillStyle='#65362b';c.fillRect(x+dx-1,87,2,15);c.fillRect(x+dx-9,93,18,2);
+    }
+    cut(c,'#132044',x-70,84,x-50,65,x+50,65,x+70,84);
+    cut(c,'#d2f2ff',x-70,80,x-50,65,x+50,65,x+70,80);
+  }
+  c.fillStyle=ramp(c,Y0,560,'#10233c','#141731','#1e0e25');
+  c.fillRect(0,Y0,1280,560);
+  for(let i=0;i<2200;i++){
+    const x=noise(i)*1280,y=Y0+noise(i+443)*560;
+    cut(c,i%2?'#030b1a44':'#38335636',x-20,y,x,y-13,x+22,y,x,y+9);
+  }
+  // Pit props show through only where the players have dug.
+  for(let x=8;x<1280;x+=120)for(let y=135;y<680;y+=120){
+    box(c,x,y,7,121,2,'#42293a');
+    cut(c,'#58333b',x+4,y+32,x+4,y+22,x+29,y,x+39,y);
+    box(c,x,y,120,6,2,'#704341');
+    box(c,x,y,120,2,1,'#a6694e');
+    glow(c,x+58,y+12,38,'#ff8d387a');
+    box(c,x+52,y+6,13,8,2,'#ecac5f');
+  }
+  c.fillStyle=ramp(c,677,43,'#ffc75d','#ff552c','#a12435','#3b102c');
+  c.fillRect(0,677,1280,43);
+  for(let i=0;i<175;i++){
+    const x=noise(i)*1280,y=680+noise(i+184)*40;
+    box(c,x,y,5+noise(i+9)*31,2,1,'#ffd25b88');
+    cut(c,'#270f2d',x-20,720,x,700+noise(i+17)*19,x+26,720);
+  }
 }
 
 function gemPath(ctx, x, y, r, val) {
@@ -826,11 +806,12 @@ function drawMiner(g, s, p, team) {
   // name tag
   const name = ch.name.replace('Uncle ', '');
   const w = name.length * 8.5 + 16, ty = y - 62;
-  g.box(x - w / 2, ty - 10, w, 20, 7, team.dark + 'e8', team.light, 1.5);
-  g.text(name, x, ty + 0.5, { size: 13, color: '#fff' });
+  const tagX = clamp(x, w / 2 + 6, 1274 - w / 2);
+  g.box(tagX - w / 2, ty - 10, w, 20, 7, team.dark + 'e8', team.light, 1.5);
+  g.text(name, tagX, ty + 0.5, { size: 13, color: '#fff' });
   if (p.noteT > 0) {
     ctx.globalAlpha = clamp(p.noteT / 0.25, 0, 1);
-    g.text(p.note, x, ty - 22 - (1 - p.noteT) * 10, { size: 17, color: p.stun > 0 ? '#ffc0b0' : '#ffd348', stroke: '#1a0e08', strokeWidth: 5 });
+    g.text(p.note, tagX, ty - 22 - (1 - p.noteT) * 10, { size: 17, color: p.stun > 0 ? '#ffc0b0' : '#ffd348', stroke: '#1a0e08', strokeWidth: 5 });
     ctx.globalAlpha = 1;
   }
 }

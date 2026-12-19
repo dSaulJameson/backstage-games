@@ -542,7 +542,8 @@ const hex=rgb=>'#'+rgb.map(n=>Math.round(255*n**.55).toString(16).padStart(2,'0'
 // Mipmaps stay off because only active effects repaint, at most 30 times/s.
 function artPlane(parent){
   const canvas=document.createElement('canvas')
-  canvas.width=640;canvas.height=400
+  const density=matchMedia('(min-width:900px)').matches?2:1
+  canvas.width=640*density;canvas.height=400*density
   const c=canvas.getContext('2d')
   const map=new T.CanvasTexture(canvas)
   map.generateMipmaps=false
@@ -561,6 +562,7 @@ function artPlane(parent){
     mesh.scale.setScalar(size)
     if(frame===last)return
     last=frame
+    c.setTransform(density,0,0,density,0,0)
     c.clearRect(0,0,640,400)
     c.save()
     c.translate(320,200)
@@ -648,7 +650,7 @@ function makeSeat(scene,fx){
         fx.line(x,y-.077*size,x,y+.077*size,z,.022,.022,color,size)
       }
     }
-    props.visible=p.action==='special'
+    props.visible=p.action==='special'&&(!cinematic||custom||id==='joe-rogan')
     if(!props.visible)return
     if(id==='joe-rogan')return draw(p,rig,cinematic)
     const d=p.dir

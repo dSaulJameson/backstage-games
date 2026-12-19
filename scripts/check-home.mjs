@@ -26,6 +26,7 @@ async function build(){
   await p.goto(base+'arcade/')
   const out=await p.evaluate(async roster=>{
     const entry=document.querySelector('script[src$="/arcade/app.js"]').src
+    const {loadLandscape}=await import(new URL('./minis/scenery.js',entry))
     const {catalog}=await import(new URL('./catalog.js',entry))
     const {preload,preloadPoses,previewFighters,still}=await import(new URL('./presentation.js',entry))
     const {features,label}=await import(new URL('./covers.js',entry))
@@ -60,6 +61,7 @@ async function build(){
       files['stage-'+id]=shrink(im,704)
     }
     for(const [i,item] of [...catalog.values()].entries()){
+      await loadLandscape(item.id)
       await preloadPoses(previewFighters(item,roster,i))
       const look=features[item.id]
       if(look){

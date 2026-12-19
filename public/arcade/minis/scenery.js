@@ -1,3 +1,18 @@
+import {art} from '../../art.js'
+
+const paintings=new Map()
+const backgrounds={bike:'summit',beans:'summit',shootout:'summit',fishing:'aurora',snowman:'aurora',snowball:'aurora'}
+export function loadLandscape(id){
+  const key=backgrounds[id]
+  if(!key||!globalThis.document?.querySelector('meta[name="winter-art"]'))return
+  if(!paintings.has(key)){
+    const image=new Image()
+    image.src=art('/stages/'+key+'.webp')
+    paintings.set(key,{image,ready:image.decode().catch(()=>{})})
+  }
+  return paintings.get(key).ready
+}
+
 // Original backplates, painted once per live view. The same game canvas can
 // change games during a tour, so keep only its most recent landscape.
 const plates=new WeakMap()
@@ -150,19 +165,77 @@ function rink(c,rng){
     for(let x=85;x<1190;x+=24)disc(c,x,y+2,3,x%48===13?'#ffdd88':'#73e2ff')
   }
 }
-export function scenery(c,id){
-  if(!Object.hasOwn(horizons,id)&&id!=='snowman')return false
+function painted(c,id,im,rng){
+  if(id==='bike'){
+    c.drawImage(im,0,0,1280,527)
+    rect(c,0,460,1280,260,gradient(c,460,260,'#c4cbff00','#f0eaff','#b3b6f1'))
+  }else if(id==='snowball'||id==='snowman'){
+    // Keep a strip of the far bank visible between the score panel and ice.
+    const shore = Math.round(im.height*.61)
+    c.drawImage(im,0,0,im.width,shore,0,-77,1280,191)
+    c.drawImage(im,0,shore,im.width,im.height-shore,0,114,1280,606)
+    if(id==='snowman'){
+      c.save()
+      c.beginPath()
+      c.rect(78,124,1124,525)
+      c.clip()
+      c.globalAlpha=.81
+      ice(c,124,rng)
+      c.restore()
+      for(const y of [121,651]){
+        rect(c,78,y-6,1124,14,'#424b85')
+        rect(c,78,y-6,1124,4,'#e4faff')
+        for(let x=85;x<1190;x+=24)disc(c,x,y+2,3,x%48===13?'#ffdd88':'#73e2ff')
+      }
+    }
+    for(const x of [0,1218])for(let i=0;i<12;i++){
+      const y=130+i*53
+      pine(c,x+12+rng()*42,y,56+rng()*63,i%2===0)
+      glow(c,x+24,y-25,16,i%2?'#ffad52':'#28d2ff')
+      disc(c,x+24,y-25,2.6,'#fffadc')
+    }
+  }else if(id==='fishing'){
+    // Place the far shoreline just behind the fishers, with open ice below.
+    const line=Math.round(im.height*.61)
+    c.drawImage(im,0,0,im.width,line,0,0,1280,253)
+    c.drawImage(im,0,line,im.width,im.height-line,0,253,1280,467)
+    rect(c,0,240,1280,480,gradient(c,240,480,'#12306d00','#12266661','#0716418a'))
+  }else{
+    const y=horizons[id]
+    c.drawImage(im,0,0,im.width,im.height*.73,0,0,1280,y+12)
+    ice(c,y,rng)
+    stadium(c,y,rng)
+    if(id==='shootout'){
+      line(c,360,266,136,720,'#ffffffcc',6);line(c,934,266,1160,720,'#ffffffcc',6)
+      line(c,246,510,1048,510,'#ffffffbf',6)
+      c.beginPath();c.ellipse(650,510,168,64,0,0,Math.PI);c.stroke()
+    }
+  }
+}
+export function scenery(c,id,t=0){
+  const key=backgrounds[id]
+  if(key&&!paintings.has(key))loadLandscape(id)
+  const im=paintings.get(key)?.image
+  const lit=!!im?.naturalWidth
+
+  if(!Object.hasOwn(horizons,id)&&id!=='snowman'&&!lit)return false
   let plate=plates.get(c)
-  if(!plate||plate.id!==id){
+  if(!plate||plate.id!==id||lit!==plate.lit){
     const image=document.createElement('canvas')
     image.width=1280;image.height=720
     let seed=391
     const rng=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
     const ctx=image.getContext('2d')
-    if(id==='snowman')rink(ctx,rng)
+    if(lit)painted(ctx,id,im,rng)
+    else if(id==='snowman')rink(ctx,rng)
     else landscape(ctx,id,rng)
-    plate={id,image};plates.set(c,plate)
+    plate={id,image,lit};plates.set(c,plate)
   }
   c.drawImage(plate.image,0,0)
+  if(lit&&t)for(let i=0;i<68;i++){
+    const x=(i*763+Math.sin(i+t*.72)*20+t*11+1280)%1280
+    const y=(i*311+t*(13+i%35))%720
+    disc(c,x,y,.6+i%4*.47,'#ffffffe0')
+  }
   return true
 }

@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { backdrop, box, cut, glow, noise, ramp, fir, reducedMotion } from './fairground.js';
 import { character, clock, oval, circle } from './graphics.js';
 
 // Punchline Putt: everyone plays the same hole at once on one felt course.
@@ -466,35 +467,82 @@ export default {
   },
 };
 
-function drawCourse(g, s) {
-  const { ctx } = g;
-  if (g.background('mg_putt_bg', '#24402f')) return;
-  const grad = ctx.createLinearGradient(0, 0, 0, g.h);
-  grad.addColorStop(0, '#1c3346');
-  grad.addColorStop(1, '#2a4a3a');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, g.w, g.h);
-  g.box(FELT.x0 - 18, FELT.y0 - 18, FELT.x1 - FELT.x0 + 36, FELT.y1 - FELT.y0 + 36, 20, '#7b4b2a', '#4f2e18', 3);
-  g.box(FELT.x0 - 8, FELT.y0 - 8, FELT.x1 - FELT.x0 + 16, FELT.y1 - FELT.y0 + 16, 12, '#a66d3d');
-  const felt = ctx.createLinearGradient(0, FELT.y0, 0, FELT.y1);
-  felt.addColorStop(0, '#164736');
-  felt.addColorStop(.07, '#369663');
-  felt.addColorStop(.55, '#3ba972');
-  felt.addColorStop(1, '#1b7550');
-  ctx.fillStyle = felt;
-  ctx.fillRect(FELT.x0, FELT.y0, FELT.x1 - FELT.x0, FELT.y1 - FELT.y0);
-  ctx.save();
-  ctx.beginPath();ctx.rect(FELT.x0,FELT.y0,FELT.x1-FELT.x0,FELT.y1-FELT.y0);ctx.clip();
-  ctx.fillStyle='#ffffff0e';
-  for(const angle of [-.71,.71]){
-    ctx.save();ctx.translate(640,360);ctx.rotate(angle);
-    for(let x=-840;x<840;x+=114)ctx.fillRect(x,-820,57,1640);
-    ctx.restore();
+function winterLinks(c, hole) {
+  const tint=['#63ffbb','#ff7696','#5de0ff'][hole];
+  c.fillStyle=ramp(c,0,720,'#071637','#39598a','#17284c');
+  c.fillRect(0,0,1280,720);
+  for(let i=0;i<3;i++){
+    for(const side of [0,1])for(let j=0;j<7;j++){
+      const x=side?1270-44*i:10+44*i, y=j*115+noise(j+side)*70;
+      fir(c,x,y,100+noise(i*7+j)*100);
+    }
   }
-  ctx.restore();
-  for(const x of [FELT.x0-10,FELT.x1+10])for(let i=0;i<=6;i++){
-    const y=FELT.y0+(FELT.y1-FELT.y0)*i/6;
-    circle(ctx,x,y,6,'#5f341d');circle(ctx,x,y-1,4,'#ffdd90');
+  for(let j=0;j<54;j++){
+    fir(c,j*25,115,45+noise(j)*60);
+    fir(c,j*25,755,65+noise(j+31)*55);
+  }
+  for(let i=0;i<640;i++){
+    const x=noise(i)*1280,y=noise(i+877)*720;
+    if(x<110||x>1170||y<90||y>660)circle(c,x,y,.5+noise(i+71)*1.8,'#edfcffcb');
+  }
+  box(c,101,85,1078,599,25,'#050d29cc');
+  box(c,105,83,1070,590,20,ramp(c,83,590,'#fff2b6','#bd6d31','#6b2930','#ffd978'));
+  box(c,108,86,1064,584,18,'#121933');
+  box(c,121,100,1038,559,11,ramp(c,99,555,'#ffefae','#b4753d','#edc47c'));
+  const grass=[['#094136','#198065','#237f5c','#093537'],['#082f47','#197575','#218c7a','#0e3843'],['#122e4a','#196383','#287f89','#0e364f']][hole];
+  c.fillStyle=ramp(c,110,540,...grass);
+  c.fillRect(130,110,1020,540);
+  c.save();
+  c.beginPath();c.rect(130,110,1020,540);c.clip();
+  c.fillStyle='#ceffe510';
+  for(const angle of [-.71,.71]){
+    c.save();c.translate(640,360);c.rotate(angle);
+    for(let x=-840;x<840;x+=142)c.fillRect(x,-820,71,1640);
+    c.restore();
+  }
+  for(let i=0;i<22500;i++){
+    c.fillStyle=i%2?'#ffffff17':'#08181d30';
+    c.fillRect(noise(i)*1020+130,noise(i+511)*540+110,1.2,2);
+  }
+  glow(c,600,380,440,'#beffac26');
+  c.strokeStyle='#deffcc50';c.lineWidth=2;
+  for(const r of [15,22]){c.beginPath();c.roundRect(130+r,110+r,1020-2*r,540-2*r,30);c.stroke()}
+  for (const x of [194,1086])for(const y of [174,586]){
+    c.save();c.translate(x,y);c.lineWidth=4;
+    for(let i=0;i<6;i++){
+      c.rotate(TAU/6);c.beginPath();c.moveTo(0,0);c.lineTo(30,0);
+      c.moveTo(25,-8);c.lineTo(16,0);c.lineTo(25,8);c.stroke();
+    }
+    c.restore();
+  }
+  c.restore();
+  for(let i=0;i<=40;i++)for(const y of [94,664]){
+    const x=120+26*i;
+    glow(c,x,y,17,i%3?tint+'77':'#ffb548a0');
+    circle(c,x,y,3,i%3?tint:'#ffedc1');
+  }
+  for(const x of [115,1165])for(let j=0;j<14;j++){
+    const y=119+40*j;
+    glow(c,x,y,21,tint+'88');circle(c,x,y,4,'#ffedc1');
+  }
+  for(const x of [53,1227])for(let j=0;j<4;j++){
+    const y=148+j*155;
+    box(c,x-4,y-6,8,67,3,'#071124');
+    glow(c,x,y,79,'#ffad48a6');
+    box(c,x-14,y-20,28,43,5,'#121932');
+    box(c,x-10,y-15,20,33,4,ramp(c,y-15,33,'#ffb542','#fffacf','#ff9139'));
+    cut(c,'#1d2949',x-22,y-17,x,y-39,x+22,y-17);
+    cut(c,'#dcf5ff',x-20,y-20,x,y-42,x+16,y-26,x,y-34);
+    glow(c,x,y,36,'#ffc3509a');
+  }
+}
+
+function drawCourse(g,s) {
+  backdrop(g.ctx,winterLinks,s.hole);
+  if(reducedMotion?.matches)return;
+  for(let i=0;i<48;i++){
+    const x=(i%2?1178:0)+((i*61+Math.sin(i+s.t)*9+12)%100);
+    circle(g.ctx,x,(i*59+s.t*(28+i%9))%720,i%3+1,'#e8fcffe0');
   }
 }
 
@@ -651,6 +699,11 @@ function drawSnowman(ctx, c, since, t) {
   head.addColorStop(1, '#d6e7f4');
   circle(ctx, 0, hy, hr, head);
   ctx.stroke();
+  // A velvet band identifies the moving bumper.
+  box(ctx,-hr*.78,hy-hr*1.53,hr*1.55,hr,3,'#142139');
+  box(ctx,-hr*.78,hy-hr*.98,hr*1.55,6,1,c.waddle?'#ffbc3a':'#cf3347');
+  box(ctx,-hr*1.13,hy-hr*.76,hr*2.26,6,3,'#0b1321');
+  box(ctx,-hr*.73,hy-hr*1.57,hr*1.4,3,2,'#e8faff');
   circle(ctx, -hr * 0.36, hy - hr * 0.12, 2.6, '#22272e');
   circle(ctx, hr * 0.36, hy - hr * 0.12, 2.6, '#22272e');
   ctx.fillStyle = '#f08a24';
@@ -706,9 +759,15 @@ function drawGolfer(g, s, p) {
   g.character(p.cx, p.cy, p.character, p.team, { scale: 0.68, pose, progress: p.swingT ? 1 - p.swingT / 0.32 : 0.13, flip: p.flip, bob: p.walking ? Math.abs(Math.sin(s.t * 18)) * 3 : 0 });
   const name = character(p.character).name;
   const w = Math.max(56, name.length * 9 + 18), top = p.cy - 82;
+  if (p.ball.sunk) {
+    // The whole party gathers at the cup. Full names would obscure the flag.
+    circle(ctx,p.cx,top,12,team.color);
+    circle(ctx,p.cx,top,9,team.dark);
+    g.text('✓',p.cx,top,{size:15,color:'#ffffff'});
+    return;
+  }
   g.box(p.cx - w / 2, top - 11, w, 22, 10, team.dark + 'e0', team.light, 1.5);
   g.text(name, p.cx, top, { size: 14, color: '#ffffff' });
-  if (p.ball.sunk) g.text('✓', p.cx + w / 2 + 2, top - 10, { size: 20, color: '#9af3b7', stroke: '#173828', strokeWidth: 4 });
 }
 
 function drawHud(g, s) {

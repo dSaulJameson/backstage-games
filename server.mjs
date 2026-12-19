@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
+import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { dirname, extname, join, sep } from 'node:path';
@@ -11,6 +12,8 @@ import { versus } from './versus.mjs';
 import { DIFFICULTIES, FORMATS, HZ, balanceBots, makeRoom, nextRound, reset, setInput, snapshot, step } from './engine.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+// The public sample edition can run with the procedural winter stages.
+const winterArt = ['summit','aurora'].every(id=>existsSync(join(ROOT,'public','stages',id+'.webp')));
 const STAGES = new Set(['store', 'cellar', 'stand', 'mothership', 'creek']);
 const TYPES = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -62,6 +65,7 @@ async function serve(req, res, assetPrefix) {
     let data = await readFile(canonical);
     if (path.endsWith('.html')) {
       let html = data.toString('utf8');
+      if (winterArt && path === 'arcade/index.html') html = html.replace('<head>', '<head><meta name="winter-art" content="available">');
       if (html.includes('<!-- shared dialogs -->')) {
         const dialogs = await readFile(join(base, 'account-dialogs.html'), 'utf8');
         html = html.replace('<!-- shared dialogs -->', () => dialogs);

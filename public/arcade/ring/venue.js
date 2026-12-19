@@ -29,7 +29,7 @@ function grandstand(c,g,s,t){
     if(!image.naturalWidth){crowd(c,t,i,0,1320,174+i*85,29,.9);continue}
     for(let x=i?-90:0;x<1280;x+=742)
       c.drawImage(image,0,y*image.naturalHeight,image.naturalWidth,h*image.naturalHeight,x,114+i*80,742,99)
-    rect(c,0,114+i*80,1280,99,grad(c,114+i*80,99,'#100831eb','#23144565','#0a0628ca'))
+    rect(c,0,114+i*80,1280,99,grad(c,114+i*80,99,'#100831c0','#23144521','#0a06287b'))
   }
   rect(c,0,181,1280,18,ink)
   for(let x=-60;x<1280;x+=62){
@@ -37,7 +37,11 @@ function grandstand(c,g,s,t){
     const dx=x+(t*76)%62
     for(let i=0;i<3;i++)shape(c,[dx+i*9,184,dx+8+i*9,190,dx+i*9,196,dx+4+i*9,190],light)
   }
-  for(const x of [0,1080])for(let i=0;i<5;i++)crowd(c,t,3+i,x,200+x,335+i*54,40,1.07)
+  for(const x of [0,1080]){
+    const side=x?cyan:red
+    for(let i=0;i<5;i++)crowd(c,t,3+i,x,200+x,335+i*54,40,1.07)
+    glow(c,x+93,398,248,side+'68')
+  }
   screens(c,g,s,t)
 }
 
@@ -85,6 +89,14 @@ function post(c,x,y){
 export function backdrop(c,g,s,t){
   rect(c,-12,-12,1304,744,grad(c,0,490,'#08071a','#32205d','#0e102c','#061222'))
   grandstand(c,g,s,t)
+  for(const d of [-1,1]){
+    const x=640+d*344,tint=d===-1?red:cyan
+    rect(c,x-149,165,298,44,ink)
+    rect(c,x-149,166,298,41,grad(c,166,41,tint,tint+'7b',ink))
+    text(c,'THE LAST LAUGH',x,188,32,238,white,4)
+    for(let y=168;y<207;y+=4)rect(c,x-149,y,298,1,'#18093270')
+    for(let dx=-1;dx<=1;dx+=2)star(c,x+dx*132,187,11,gold)
+  }
   for(let i=0;i<7;i++){
     const x=45+i*196, pt=x+280*Math.sin(i*3.5+t*.64)
     shape(c,[x-17,103,x+17,103,pt+140,330,pt-140,330],i%2?'#2ccfff1d':'#fa3f7b21')
@@ -97,9 +109,17 @@ export function backdrop(c,g,s,t){
     glow(c,x,113,34+bright*16,i%2?'#37d0ffa8':'#ee518aaa')
     for(const dx of [-13,0,13])oval(c,x+dx,113,5,4,bright>.65?white:'#beb5ea')
   }
-  const blink=640+560*Math.sin(Math.floor(t*4)*875)
-  glow(c,blink,260,42,'#d5ffffbb')
-  star(c,blink,260,13,white)
+  c.save();c.globalCompositeOperation='lighter'
+  for(let i=0;i<8;i++){
+    const time=t*.91+i*.367,level=1-time%1
+    const blink=640+588*Math.sin((Math.floor(time)+i*132)*875)
+    const y=230+i%4*15
+    c.globalAlpha=level**4
+    glow(c,blink,y,116,'#afd8ffcf')
+    shape(c,[blink-121,y,blink,y-4,blink+121,y,blink,y+3],cyan)
+    star(c,blink,y,22,white)
+  }
+  c.restore()
   // Ring apron, beveled canvas and hand-painted centre seal.
   shape(c,[60,654,1220,654,1220,760,60,760],ink)
   for(let i=0;i<26;i++){
@@ -109,8 +129,19 @@ export function backdrop(c,g,s,t){
   rect(c,411,667,458,53,ink)
   text(c,'BACKSTAGE GAMES',640,696,30,345,gold)
   for(const x of [446,486,794,834])star(c,x,695,12,white)
-  shape(c,[185,301,1095,301,1220,656,60,656],grad(c,301,354,'#222249','#638ab5','#375182'),ink,6)
+  shape(c,[185,301,1095,301,1220,656,60,656],grad(c,301,354,'#384982','#93b7e7','#bdddeb','#6c99c3'),ink,6)
   c.save();c.clip()
+  // Overhead light banks feather into a colder pool across the broadcast mat.
+  for(const x of [220,1040]){
+    c.save();c.translate(x,421);c.scale(1,.52)
+    glow(c,0,0,433,'#fffcf2a9')
+    c.restore()
+  }
+  for(let i=0;i<4;i++){
+    const x=238+i*267
+    line(c,[x,303,x+(x-640)*.19,651],'#0b244336',2)
+    line(c,[x+2,303,x+2+(x-640)*.19,651],'#ffffff68',1)
+  }
   for(const d of [-1,1]){
     const color=d<0?'#ef2551':'#08d7fc'
     const x=640+d*475
@@ -139,8 +170,9 @@ export function backdrop(c,g,s,t){
   c.restore()
   for (let i=0;i<3;i++){
     const pts=[60,654-126+i*42,185,301-126+i*42,1095,301-126+i*42,1220,654-126+i*42]
-    line(c,pts,ink,9)
-    line(c,pts,[red,white,cyan][i],5)
+    line(c,pts,ink,11)
+    line(c,pts,[red,white,cyan][i],7)
+    line(c,pts.map((n,j)=>j%2?n-2:n),'#fff6d994',1.8)
   }
   post(c,185,301);post(c,1095,301)
 }
@@ -148,7 +180,7 @@ export function front(c){
   for(let i=0;i<3;i++){
     const y=654-126+42*i
     c.save()
-    c.globalAlpha=.54
+    c.globalAlpha=.48
     const coords=[60,y,354,y+15,640,y+20,927,y+15,1220,y]
     line(c,coords,ink,8);line(c,coords,[red,white,cyan][i],4)
     c.restore()

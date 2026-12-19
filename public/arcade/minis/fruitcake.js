@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { setPiece } from './sets.js';
 import { character, oval, circle } from './graphics.js';
 
 // Hot Mic: whoever holds the hot mic when the hidden set timer
@@ -283,9 +284,20 @@ export default {
 
   draw(g, s, dt) {
     const { ctx, teams } = g;
-    if (!g.background('mg_fruitcake_bg', '#5a3320')) drawRoom(ctx);
+    setPiece(g,'fruitcake',s.t);
     const urgent = s.cakes.reduce((m, c) => Math.max(m, clamp(1 - c.timer / c.total, 0, 1)), 0);
 
+    // Follow the hot mic. Keep its target arrow in front of the lighting.
+    for(const mic of s.cakes){
+      const p=s.players[owner(mic)]
+      if(!p)continue
+      const {x,y}=p.seat
+      const light=ctx.createLinearGradient(640,65,x,y)
+      light.addColorStop(0,'#ffecd000');light.addColorStop(.75,'#fff3c349');light.addColorStop(1,'#ffb94924')
+      ctx.fillStyle=light;ctx.beginPath();ctx.moveTo(625,67);ctx.lineTo(655,67)
+      ctx.lineTo(x+96,y);ctx.lineTo(x-96,y);ctx.closePath();ctx.fill()
+      oval(ctx,x,y,96,23,'#ffc57866')
+    }
     drawTimer(g, s, urgent);
 
     // Aim arrows for whoever holds a cake.
@@ -341,20 +353,6 @@ export default {
 
 // ---- drawing ----
 
-function drawRoom(ctx) {
-  ctx.fillStyle = '#1f4a3c';
-  ctx.fillRect(0, 0, 1280, 190);
-  const floor = ctx.createLinearGradient(0, 190, 0, 720);
-  floor.addColorStop(0, '#7a4424');
-  floor.addColorStop(1, '#4e2a16');
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, 190, 1280, 530);
-  ctx.fillStyle = '#00000020';
-  for (let y = 214; y < 720; y += 36) ctx.fillRect(0, y, 1280, 3);
-  oval(ctx, RUG.x, RUG.y, RUG.rx + 8, RUG.ry + 8, '#e8c27a');
-  oval(ctx, RUG.x, RUG.y, RUG.rx, RUG.ry, '#8a1c22');
-  oval(ctx, RUG.x, RUG.y, RUG.rx - 26, RUG.ry - 22, '#6e1218');
-}
 
 function drawTimer(g, s, urgent) {
   const { ctx } = g;
@@ -445,7 +443,7 @@ function drawAim(ctx, p, q, team, t) {
 function drawPlayer(g, s, p, urgent) {
   const { ctx, teams } = g, team = teams[p.team], ch = character(p.character);
   const persp = 0.9 + 0.16 * (p.seat.y - 200) / 340;
-  const scale = 1.36 * persp / Math.max(ch.size, 0.9);
+  const scale = 1.51 * persp / Math.max(ch.size, 0.9);
   const holding = s.cakes.some((c) => c.holder === p.index);
   const incoming = s.cakes.some((c) => c.holder === null && c.to === p.index);
   const splatNow = s.splat && s.splat.who === p.index && s.phase !== 'play';
@@ -510,17 +508,18 @@ function heart(ctx, x, y, r, fill) {
   ctx.fill();
 }
 
-// Height above the feet where a held cake sits: just over the player's head.
-const handY = (p) => 84 * 1.36 * (0.9 + 0.16 * (p.seat.y - 200) / 340) + 22;
+// Hold the microphone alongside the face, clear of the names and top marquee.
+const handY = p => 75 * (0.9 + 0.16 * (p.seat.y - 200) / 340)
+const handX = p => p.seat.x+(p.seat.x>640?-62:62)
 
 function cakePos(s, c) {
   if (c.holder !== null) {
     const p = s.players[c.holder];
-    return { x: p.seat.x, y: p.seat.y - handY(p), rot: 0 };
+    return { x: handX(p), y: p.seat.y - handY(p), rot: 0 };
   }
   const p = s.players[c.from], q = s.players[c.to], k = clamp(c.t / c.dur, 0, 1);
-  const x0 = p.seat.x, y0 = p.seat.y - handY(p), x1 = q.seat.x, y1 = q.seat.y - handY(q);
-  const h = 70 + Math.hypot(x1 - x0, y1 - y0) * 0.22;
+  const x0 = handX(p), y0 = p.seat.y - handY(p), x1 = handX(q), y1 = q.seat.y - handY(q);
+  const h = Math.min(60 + Math.hypot(x1-x0,y1-y0)*.18,(y0+y1)*.5-104);
   return { x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k - 4 * h * k * (1 - k), rot: k * Math.PI * 2 * (x1 > x0 ? 1 : -1) };
 }
 

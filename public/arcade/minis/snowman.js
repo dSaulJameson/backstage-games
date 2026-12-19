@@ -88,7 +88,7 @@ export default {
   host: null,
   blurb: 'Roll and stack snowballs to build the tallest snowman.',
   howTo: [
-    'Roll your ball over fresh snow to make it grow. Bare grass adds nothing!',
+    'Roll your ball over fresh snow to make it grow. Dark tracks add nothing!',
     'Bump other balls to chip them. A = shove. Grab the sparkly fresh powder!',
     'Three rounds: base, middle and head. The tallest snowman wins.',
   ],
@@ -266,7 +266,7 @@ export default {
       const team = g.teams[e.team] || g.teams[0];
       if (e.type === 'snowman_chip') {
         g.puff(e.x, e.y, e.big ? 20 : 12, { colors: ['#ffffff', '#e4f2ff', '#cfe3f2'], size: e.big ? 6 : 4.5, speed: e.big ? 240 : 170, life: 0.6, grav: 300, lift: 120 });
-        g.callout(e.x, e.y - 40, e.big ? 'SMASH!' : 'CHIP!', { dark: team.dark }, { size: e.big ? 28 : 22, life: 0.8, rise: 20 });
+        g.callout(e.x, Math.max(98, e.y - 126), e.big ? 'SMASH!' : 'CHIP!', { dark: team.dark }, { size: e.big ? 28 : 22, life: 0.8, rise: 20 });
       } else if (e.type === 'snowman_drift') {
         g.puff(e.x, e.y, 26, { colors: ['#ffffff', '#fff6c8', '#d8f0ff'], shape: 'star', size: 4.5, speed: 160, life: 0.9, grav: 40 });
         g.ring(e.x, e.y, 110, '#ffffff', { from: 20, width: 6, life: 0.6 });
@@ -303,7 +303,7 @@ export default {
       things.push({ y: p.y + p.r * 0.3, draw: () => drawBall(g, s, p) });
     }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
-    for (const p of s.players) drawTag(g, p);
+    drawTags(g, s.players);
     g.effects(dt);
     drawHud(g, s);
     if (s.phase === 'intro' || s.phase === 'lift') drawBanner(g, s);
@@ -392,14 +392,32 @@ function drawBall(g, s, p) {
 function drawPusher(g, s, p, x, y) {
   const pose = p.dash > 0 ? 'throw' : p.moving ? (Math.floor(s.t * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
   oval(g.ctx, x, y + 2, 18, 6, '#3a4f6a40');
-  g.character(x, y, p.character, p.team, { scale: 0.78, pose, progress: 1 - p.dash / DASH_TIME, flip: Math.cos(p.face) < 0, bob: p.moving ? Math.abs(Math.sin(s.t * 18)) * 3 : 0 });
+  g.character(x, y, p.character, p.team, { scale: 0.92, pose, progress: 1 - p.dash / DASH_TIME, flip: Math.cos(p.face) < 0, bob: p.moving ? Math.abs(Math.sin(s.t * 18)) * 3 : 0 });
 }
 
-function drawTag(g, p) {
-  const team = g.teams[p.team], name = character(p.character).name;
-  const w = Math.max(60, name.length * 9.5 + 22), y = p.y - p.r - 22;
-  g.box(p.x - w / 2, y - 12, w, 24, 11, team.dark + 'e6', team.light, 1.5);
-  g.text(name, p.x, y, { size: 15, color: '#ffffff' });
+function drawTags(g, players) {
+  // Place labels clear of other pushers when several balls collide.
+  const anchors = players.map(p => ({
+    x: p.x - Math.cos(p.face) * (p.r + 14),
+    y: p.y - Math.sin(p.face) * (p.r + 10),
+  }));
+  const occupied = anchors.map(a => ({ x: a.x, y: a.y - 42, half: 34, height: 49 }));
+  for (const p of players) occupied.push({ x: p.x, y: p.y, half: p.r, height: p.r });
+  players.forEach((p, i) => {
+    const team = g.teams[p.team], name = character(p.character).name, a = anchors[i];
+    const half = Math.max(30, name.length * 4.75 + 11);
+    const top = Math.min(a.y - 108, p.y - p.r - 23);
+    const bottom = Math.max(a.y, p.y + p.r) + 23;
+    const x = Math.max(half + 9, Math.min(1271 - half, a.x));
+    const options = [top, bottom, top - 30, bottom + 30, top - 60, bottom + 60];
+    const y = options.find(y => y >= 88 && y < 633 && occupied.every(o =>
+      Math.abs(o.x - x) > o.half + half + 2 || Math.abs(o.y - y) > o.height + 13));
+    // In a tight pileup the colored ball and scoreboard already identify the player.
+    if (y == null) return;
+    occupied.push({ x, y, half, height: 12 });
+    g.box(x - half, y - 12, half * 2, 24, 8, team.dark + 'ef', team.light, 1.5);
+    g.text(name, x, y, { size: 15, color: '#ffffff' });
+  });
 }
 
 function drawBanner(g, s) {
@@ -408,7 +426,7 @@ function drawBanner(g, s) {
   g.box(380, 250 - (1 - k) * 30, 520, 120, 26, '#173348f2', '#ffd780', 3);
   if (s.phase === 'intro') {
     g.text(`Round ${s.round + 1}: roll the ${part}!`, 640, 292 - (1 - k) * 30, { size: 36, color: '#ffffff', stroke: '#0b1a26', strokeWidth: 6 });
-    g.text(s.round === 0 ? 'Fresh snow grows your ball. Grass does not!' : 'Fresh snow fell overnight!', 640, 336 - (1 - k) * 30, { size: 20, color: '#ffd780' });
+    g.text(s.round === 0 ? 'Fresh snow grows your ball. Dark tracks do not!' : 'Fresh snow fell overnight!', 640, 336 - (1 - k) * 30, { size: 20, color: '#ffd780' });
   } else {
     g.text(`${part.charAt(0) + part.slice(1).toLowerCase()} done!`, 640, 292 - (1 - k) * 30, { size: 36, color: '#ffffff', stroke: '#0b1a26', strokeWidth: 6 });
     g.text(s.round < 2 ? 'Lifting the balls into place…' : 'Time to stack them up…', 640, 336 - (1 - k) * 30, { size: 20, color: '#ffd780' });
