@@ -32,6 +32,14 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body, h1, h2, h3, p, figure { margin: 0 }
+.roomMode { display:flex; align-items:center; justify-content:space-between; padding:10px 4vw; background:#0d1020; font:700 16px Arial,sans-serif; gap:10px }
+.roomMode strong { color:#ffcf33; text-transform:uppercase; text-align:right; font-size:clamp(12px,2vw,16px) }
+.roomMode button { font-size:16px; padding:8px 14px }
+#select .poster { --size:clamp(26px,4.2vw,48px);height:clamp(100px,16vh,168px);background:#0d1020 }
+#select .poster h1 { font-size:var(--size);transform:skew(-8deg) }
+#select .poster p { display:none }
+#select #bill .challenger img { display:block;object-fit:contain;object-position:center top;width:100%;height:172%;position:absolute;top:4%;left:0 }
+#select #bill .right img { transform:scaleX(-1) }
 body {
   min-height: 100vh;
   background:
@@ -119,7 +127,7 @@ nav button { background: #18171e }
   height: clamp(182px, 21vw, 324px);
   position: relative;
   overflow: hidden;
-  background: linear-gradient(0deg,#0c07186e,transparent 24%), #0b090a url('/banner.webp') center 44% / cover no-repeat;
+  background: linear-gradient(0deg,#0c07186e,transparent 24%), #0b090a url('./banner.webp') center 44% / cover no-repeat;
   border-bottom: 3px solid;
   border-image: linear-gradient(90deg,#ea253f 0 43%,#ffbf40 49% 51%,#3abdfa 57%) 1;
   box-shadow: 0 4px 0 #07070a, 0 10px 32px #0007;
@@ -470,7 +478,7 @@ input::placeholder { color: #9693a1 }
 #lobby .roomHead {
   border-bottom: 3px solid;
   border-image: linear-gradient(100deg,var(--red),#ffca35 45%,#48c3ff) 1;
-  background: linear-gradient(100deg,#17111fe6,#13121dd4 30%,#0e0b1440 70%,#11101d77), url('/banner.webp') center 44% / cover;
+  background: linear-gradient(100deg,#17111fe6,#13121dd4 30%,#0e0b1440 70%,#11101d77), url('./banner.webp') center 44% / cover;
   padding: clamp(12px,2.2vw,26px);
 }
 #lobby .roomHead h2 { text-shadow: 2px 3px #bb1a3b,4px 6px #090411 }
@@ -553,7 +561,7 @@ body.playing { background: #070609 }
 /* Dialogs */
 #mobileActions.atSetup { display:none }
 #profile button.portrait { padding:0; border:0; border-radius:0 }
-#profile canvas { width:100%; max-height:204px; object-fit:contain; z-index:1; margin-right:9% }
+#profile .portrait img { width:100%; height:100%; top:0; left:0; object-fit:contain; object-position:center bottom }
 .bio button { margin-top:9px; min-height:25px; background:transparent; color:#ffd852; padding:0; border:0; font-size:14px }
 .bio button:hover { color:white; background:transparent }
 #showcase { width:min(740px,94vw) }

@@ -71,7 +71,14 @@ test('the arcade is home and existing Combat invites survive the domain switch',
   }
   assert.ok(guide.includes('href="' + repo + '/blob/main/CONTRIBUTING.md"'));
   assert.match(home, /\(mini games from Headliner Tour\)/);
-  assert.equal(await (await fetch(url + '/?room=ABCDE')).text(), combat);
+  const party = await (await fetch(url + '/combat?mode=party')).text();
+  assert.equal(await (await fetch(url + '/?room=ABCDE')).text(), party);
+  assert.equal(await (await fetch(url + '/combat?room=ABCDE')).text(), party);
+  assert.equal(duel,combat);
+  assert.match(combat,/id="strip"/);
+  const oldLink = await fetch(url + '/combat2?room=ABCDE&fighter=joe-rogan',{redirect:'manual'});
+  assert.equal(oldLink.status,307);
+  assert.equal(oldLink.headers.get('location'),'/combat?fighter=joe-rogan&duel=ABCDE');
   assert.equal(await (await fetch(url + '/arcade/?room=ABCDE')).text(), home);
   for (const host of ['games.storywarz.win','www.backstage.games']) {
     const [response] = await once(get(url + '/?room=ABCDE',{headers:{host}}),'response');
@@ -87,11 +94,13 @@ test('one release serves matching account, magic link and game modules even with
   const prefix = '/build/' + revision + '/';
   for (const path of ['/', '/arcade/?game=kart', '/combat', '/?room=ABCDE', '/magic.html']) {
     const html = await (await fetch(url + path)).text();
-    const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:css|js))"/g)].map(m => m[1]);
+    const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:css|js|webp))"/g)].map(m => m[1]);
     assert.ok(assets.includes(prefix + (path === '/magic.html' ? 'magic.js' : 'accounts.js')));
     for (const asset of assets) {
       assert.ok(asset.startsWith(prefix),asset);
-      assert.equal((await fetch(url + asset, {method:'HEAD'})).status,200,asset);
+      const response = await fetch(url + asset, {method:'HEAD'});
+      assert.equal(response.status,200,asset);
+      assert.match(response.headers.get('cache-control'), /immutable/);
     }
   }
   const catalog = new URL('./catalog.js', url + prefix + 'arcade/app.js');

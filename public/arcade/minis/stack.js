@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { setPiece } from './sets.js';
 import { character, clock, oval, circle } from './graphics.js';
 
 // Present Stack: each player drops merch boxes onto their own tower. Towers sway
@@ -312,7 +313,7 @@ export default {
 
   draw(g, s, dt) {
     const { ctx, teams } = g, n = s.players.length, z = s.zoom;
-    if (!g.background('mg_stack_bg', '#5a3a2e')) drawRoom(g);
+    setPiece(g,'stack',s.t);
 
     // Leader line: a gold dashed line at the tallest standing tower.
     let lead = 0;
@@ -333,8 +334,12 @@ export default {
     s.players.forEach((p, i) => {
       const cx = colX(i, n), team = teams[p.team], ch = character(p.character);
       // Team mat on the floor.
-      oval(ctx, cx, FLOOR + 6, Math.min(110, s.colW * 0.42), 15, team.dark + 'aa');
-      oval(ctx, cx, FLOOR + 4, Math.min(100, s.colW * 0.38), 11, team.color + 'cc');
+      const padW=Math.min(100, s.colW * 0.38)
+      oval(ctx,cx,FLOOR+13,padW+9,17,'#0b1024')
+      oval(ctx,cx,FLOOR+8,padW+7,16,team.dark)
+      oval(ctx,cx,FLOOR+4,padW+6,15,team.light)
+      oval(ctx,cx,FLOOR+4,padW+4,13,team.color)
+      oval(ctx,cx,FLOOR+4,padW-6,9,'#18172f7f')
 
       ctx.save();
       ctx.translate(cx, FLOOR);
@@ -352,9 +357,17 @@ export default {
         drawRail(ctx, p, H, sliderRange(s, p), team, s.t);
         drawClaw(ctx, sl.x, y - sl.h, team);
         drawPresent(ctx, sl.x, y, sl.w, sl.h, sl.look, sl.pat, 0);
-        // Drop guide: a faint line straight down to the tower.
-        ctx.fillStyle = '#ffffff30';
-        ctx.fillRect(sl.x - 1.5, y, 3, HOVER - 6);
+        // Use the same swaying support center and tolerance as contact physics.
+        const supporting=p.blocks.at(-1)
+        const target=supporting?supporting.x+p.theta*H:0
+        const centered=Math.abs(sl.x-target)<5
+        ctx.fillStyle=centered?'#ffda7040':'#c2efff16'
+        ctx.fillRect(sl.x-sl.w/2,y,sl.w,HOVER)
+        ctx.fillStyle=centered?'#ffe470':team.light
+        ctx.fillRect(target-5,-H-6,10,6)
+        for(let j=0;j<6;j++)ctx.fillRect(sl.x-1.7,y+18*j+2,3.4,9)
+        ctx.beginPath();ctx.moveTo(sl.x-7,-H-17);ctx.lineTo(sl.x+7,-H-17)
+        ctx.lineTo(sl.x,-H-8);ctx.fill()
       } else if (p.drop) {
         drawRail(ctx, p, H, sliderRange(s, p), team, s.t);
         drawPresent(ctx, p.drop.x, -p.drop.y, p.drop.w, p.drop.h, p.drop.look, p.drop.pat, 0);
@@ -383,7 +396,7 @@ export default {
       const pose = p.noteT > 0 && p.note.startsWith('PERFECT') ? 'cheer' : worried ? 'hit' : p.phase === 'drop' ? 'throw' : 'idle';
       const chx = cx - Math.min(92, s.colW * 0.36);
       oval(ctx, chx, 668, 30, 7, '#1a0f0a70');
-      g.character(chx, 668, p.character, p.team, { scale: 0.86 / Math.max(ch.size, 0.9), pose, bob: pose === 'cheer' ? Math.abs(Math.sin(s.t * 14)) * 5 : 0 });
+      g.character(chx, 668, p.character, p.team, { scale: 1.1 / Math.max(ch.size, 0.9), pose, bob: pose === 'cheer' ? Math.abs(Math.sin(s.t * 14)) * 5 : 0 });
 
       // Name plate on the floor.
       const plateW = Math.min(210, s.colW - 20);
@@ -572,13 +585,4 @@ function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const f = (v) => clamp(v + amt, 0, 255);
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
-}
-
-function drawRoom(g) {
-  const c=g.ctx;
-  const wallpaper=c.createLinearGradient(0,0,1280,720);
-  wallpaper.addColorStop(0,'#301a53');
-  wallpaper.addColorStop(1,'#0c0916');
-  c.fillStyle=wallpaper;
-  c.fillRect(0,0,1280,720);
 }

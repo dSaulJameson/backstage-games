@@ -1,9 +1,10 @@
+import {loadRoster} from './art.js'
 import { music, mixEffects } from './music.js'
 import { createEffects } from './sfx.js'
 import { render } from './arena.js'
 import { keyboard, keyLabel } from './keyboard.js'
 import { rotateBill } from './bill.js'
-import { animatePreview, sample, inspect } from './showcase.js'
+import { animatePreview, inspect } from './showcase.js'
 
 const $ = selector => document.querySelector(selector)
 const $$ = selector => [...document.querySelectorAll(selector)]
@@ -238,7 +239,10 @@ function selectFighter(f, play = true) {
   const face = button('', open, 'Preview '+f.name)
   face.className='portrait'
   face.style.setProperty('--accent', shades[roster.indexOf(f) % shades.length])
-  face.append(sample)
+  const art = new Image()
+  art.src = f.card || f.portrait
+  art.alt = ''
+  face.append(art)
   const bio = element('div', undefined, 'bio')
   bio.append(element('small', 'P1  /  ' + moveTypes[f.move.kind]), element('h3', f.name),
     element('strong', '★ ' + f.move.name), element('p', f.move.description))
@@ -475,11 +479,25 @@ function drawKeys() {
   }))
 }
 
+let matchCast, lineUp = ''
+function updateCast(players) {
+  const next = players.map(p=>p.id+'/'+p.fighter).join(',')
+  if (next===lineUp) return
+  lineUp = next
+  matchCast?.dispose()
+  matchCast = null
+  if (!next) return
+  import('./combat2/party.js').then(({makeCast})=>{
+    if (lineUp===next && !matchCast) matchCast = makeCast(players)
+  }).catch(error=>console.warn('Using canvas fighters',error))
+}
+
 let finishStarted = 0
 function receive(state) {
   const changed = state.phase !== room?.phase
   previous = changed ? null : room
   room = state
+  updateCast(state.phase==='lobby'?[]:state.players)
   receivedAt = performance.now()
   if (changed) {
     releaseInputs()
@@ -505,6 +523,7 @@ function leave(message = '') {
   socket = null
   old?.close()
   saveSession(null)
+  updateCast([])
   room = previous = null
   releaseInputs()
   showScreen('select')
@@ -546,7 +565,7 @@ function connect(request) {
       accepted = true
       retryUntil = 0
       saveSession({ code: m.code, id: m.id, token: m.token })
-      if (location.search) history.replaceState(null, '', location.pathname)
+      if (location.search) history.replaceState(null, '', '/combat?mode=party')
       toast('')
       releaseInputs()
     } else if (m.type === 'state' && accepted) receive(m)
@@ -702,19 +721,19 @@ function visualFrame(now) {
 
 function frame(now) {
   requestAnimationFrame(frame)
-  if(!room || room.phase==='lobby') animatePreview(now,selected,room?.stage || stage,effects)
+  if(!room || room.phase==='lobby') animatePreview(now,room?.stage || stage,effects)
   if (!room || room.phase === 'lobby') return
   input()
-  render(ctx, visualFrame(now), roster)
+  render(ctx, visualFrame(now), roster, now/1000, matchCast)
 }
 
 async function boot() {
-  const response = await fetch('/roster.json')
-  if (!response.ok) throw new Error('Roster unavailable')
-  roster = await response.json()
+  roster = await loadRoster()
   rotateBill(roster, f=>inspect(f,roster,selectFighter))
-  fillGrid($('#cards'), roster[0].id, selectFighter)
-  selectFighter(roster[0], false)
+  const choice = byId(new URLSearchParams(location.search).get('fighter')) || roster[0]
+  fillGrid($('#cards'), choice.id, selectFighter)
+  selectFighter(choice, false)
+  $('#backToDuel').onclick = () => location.assign('/combat?fighter=' + encodeURIComponent(selected.id))
   preview(stage)
   setTab(inviteCode ? 'join' : 'create')
   if (inviteCode) $('#code').value = inviteCode

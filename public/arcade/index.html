@@ -2,12 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Backstage Games · Arcade</title>
+<title>Backstage Games · The Comedy Arcade</title>
+<meta name="description" content="Play as your favorite comics. Survive Afterparty Royale, fight hecklers, race karts, wrestle or take on the comedy club circuit with up to four players.">
 <link rel="icon" href="/mic.svg">
+<link rel="preload" as="image" href="/previews/royale.webp" fetchpriority="high">
 <link rel="modulepreload" href="/arcade/home.js">
+<link rel="modulepreload" href="/art.js">
 <link rel="modulepreload" href="/arcade/posters.js">
 <link rel="stylesheet" href="/arcade/style.css">
 <link rel="stylesheet" href="/accounts.css">
+<link rel="stylesheet" href="/arcade/marquee.css">
 <link rel="preload" href="/fonts/anton.woff2" as="font" crossorigin>
 </head>
 <body>
@@ -15,31 +19,68 @@
 <a class="story" href="https://storywarz.win/" target="_blank" rel="noopener">Story Warz ↗</a>
 <a class="contribute" href="/contribute.html">Contribute</a>
 <button id="contactNav" aria-haspopup="dialog">Contact</button>
-<button id="sound" aria-pressed="false">Sound off</button>
+<button id="sound" title="Toggle sound" aria-pressed="false">Sound off</button>
   <button id="rankings" title="Leaderboard" aria-label="Leaderboard" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v2q0 5 5 5m11-7h4v2q0 5-5 5m-5 2v5m-4 2h8M10 19h4"/></svg><span>Leaderboard</span></button>
   <button id="account" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M4 21v-1a8 6 0 0 1 16 0v1z"/></svg><span>Sign in</span></button>
 <button id="exit" hidden>Leave room</button>
 </nav></header>
 <main>
 <section id="library">
-<div class="top">
-<h1>THE <em>ARCADE</em></h1>
-<form id="join"><label for="code">Got a room?</label><input id="code" autocomplete="off" maxlength="5" required placeholder="CODE" aria-label="Room code"><button class="primary">Join</button></form>
+<div class="top lobby">
+<h1>The Arcade</h1>
+<a class="jump" href="#shortSets" aria-label="Jump to mini games">Mini games <span aria-hidden="true">↓</span></a>
+<button id="pickCast" aria-haspopup="dialog">Pick a comic</button>
+<form id="join"><label for="code">Room code</label><input id="code" autocomplete="off" maxlength="5" required placeholder="ABCDE" autocapitalize="characters" spellcheck="false" aria-label="Room code"><button class="primary">Join</button></form>
 </div>
-<div id="features"></div>
-<div class="top"><h2>Short sets <span class="tourNote">(mini games from Headliner Tour)</span></h2><button id="surprise">Random game ↗</button></div>
+<div id="features">
+<div id="headliners">
+<div id="spotlight">
+<a class="poster duel" href="/combat?fighter=josie-marcellino&amp;opponent=luis-j-gomez">
+  <div id="pair">
+    <figure><img fetchpriority="high" src="/cards/josie-marcellino.webp" alt=""><figcaption>Josie Marcellino</figcaption></figure>
+    <i>VS</i>
+    <figure><img fetchpriority="high" src="/cards/luis-j-gomez.webp" alt=""><figcaption>Luis J. Gomez</figcaption></figure>
+  </div>
+  <div class="billingTitle"><span>Fighting</span>
+    <h2>Comedy <em>Combat</em></h2>
+    <strong>Play now</strong>
+  </div>
+</a>
+<div id="pairControls" hidden>
+  <button id="pairPrev" aria-label="Previous matchup">‹</button>
+  <button id="pairPlay" aria-label="Pause matchups">Ⅱ</button>
+  <button id="pairNext" aria-label="Next matchup">›</button>
+</div>
+</div>
+</div>
+<h2 class="sectionTitle">More games</h2>
+</div>
+<div class="top" id="shortSets">
+  <h2 class="sectionTitle">Short sets <span class="tourNote">(mini games from Headliner Tour)</span></h2>
+  <div class="miniTools">
+    <label class="miniFind">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l6 6"/></svg>
+      <input type="search" id="miniSearch" placeholder="Find a mini game" aria-label="Search mini games">
+    </label>
+    <button id="surprise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h3q2 0 4 4l4 7q1 3 4 3h4m-4-4 4 4-4 4M3 19h3q2 0 4-4m4-7q1-3 4-3h4m-4-4 4 4-4 4"/></svg>Random game</button>
+  </div>
+</div>
 <div id="minis"></div>
+<p id="noMinis" role="status" hidden>No mini games match that search. <button id="clearMini">Show all</button></p>
+<a class="backUp" href="#library">Back to top <span aria-hidden="true">↑</span></a>
 </section>
 <section id="setup" hidden>
 <button id="back">‹ All games</button>
 <div class="columns">
-<article><div id="shot"></div><h1 id="title"></h1><p id="description"></p><div id="instructions"></div></article>
+<article><div id="shot"></div><h1 id="title"></h1><p id="description"></p><div id="instructions"></div>
+<button id="padConfigure" aria-haspopup="dialog" hidden>Set up controller</button></article>
 <aside>
 <h2 id="lineup">Pick your comic</h2>
 <div id="myCard"></div>
 <label id="countLabel">Seats <select id="count"></select></label>
 <div id="room" hidden><label>Room <strong id="roomCode"></strong></label><button id="invite">Copy invite</button></div>
 <div id="seats"></div>
+<button id="quick" class="primary">Play now</button>
 <button id="action" class="primary"></button>
 <p id="hint"></p>
 </aside>
@@ -48,20 +89,35 @@
 <section id="play" hidden>
 <div id="monitor">
 <canvas id="field" width="1280" height="720" aria-label="Game board"></canvas>
+<div id="boardMenu" hidden></div>
 <div id="overlay" hidden></div>
+<div id="finishControls" hidden>
+<strong>Replay</strong>
+<button id="finishPause">Pause</button>
+<input id="finishSeek" aria-label="Replay frame" type="range" min="0" value="0">
+<button id="finishClose">Results</button>
+</div>
 <div id="touch">
+<div id="joystick" class="thumbstick" role="group" aria-label="Movement stick" hidden><span></span></div>
 <div class="pad"><button data-mask="4">▲</button><button data-mask="1">◀</button><button data-mask="8">▼</button><button data-mask="2">▶</button></div>
-<div class="keys"><button data-mask="16">A</button><button data-mask="32">B</button><button data-mask="64">C</button></div>
+<div id="aimStick" class="thumbstick" role="group" aria-label="Aim and fire stick" hidden><span></span></div>
+<div class="keys"><button data-mask="16">A</button><button data-mask="32">B</button><button data-mask="64">C</button><button data-mask="2147483648" hidden>D</button></div>
 </div>
 </div>
-<div class="tools"><div id="keys"></div><button id="full">Fullscreen</button><button id="reset">End game</button></div>
+<div class="tools"><div id="keys"></div><button id="padInGame" aria-haspopup="dialog" hidden>Set up controller</button><button id="full">Fullscreen</button><button id="reset">End game</button></div>
 </section>
 </main>
 <!-- shared dialogs -->
-<dialog id="picker"><div><h2>Choose a comic</h2><button id="close">Close</button></div>
-<input type="search" id="search" aria-label="Search comics" placeholder="Search the roster"><div id="faces"></div></dialog>
+<dialog id="padSetup" aria-labelledby="padTitle">
+<h2 id="padTitle">Controller setup</h2>
+<p>Left stick moves · Right stick looks<br>RT fires · LT uses Shockwave</p>
+<div aria-live="polite"><strong id="padPrompt"></strong><p id="padStatus"></p></div>
+<form method="dialog"><button id="padStart" class="primary" type="button">Start setup</button> <button>Close</button></form>
+</dialog>
+<dialog id="picker"><div><h2>Choose a comic <small id="matches"></small></h2><button id="close">Close</button></div>
+<input type="search" id="search" aria-label="Search comics" placeholder="Search comics or special moves"><div id="faces"></div><div id="pickDetail"></div></dialog>
 <p id="notice" role="status" hidden></p>
 <script type="module" async src="/arcade/home.js"></script>
 <script type="module" src="/accounts.js"></script>
-<script type="module" src="/arcade/app.js"></script>
+<script type="module" fetchpriority="low" src="/arcade/app.js"></script>
 </body></html>

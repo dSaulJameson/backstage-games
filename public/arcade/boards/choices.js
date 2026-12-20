@@ -86,7 +86,7 @@ export function choices(s) {
     case 'itemFull':
       q.items.forEach((id,index)=>add('Drop '+ITEMS[id].name,{type:'discard',index},'You can only carry two perks'));break
     case 'goal':
-      add('Hit the beat!',{type:'goal'},'Press A when the cursor enters the gold zone');break
+      add('Hit the beat!',{type:'goal'},'Confirm when the cursor enters the gold zone');break
     case 'buy':
       if (p.cookies>=q.price) yesNo('Buy '+DEEDS[q.deed].name+'  $'+q.price,'buy',deedNote(s,q.deed))
       else add('Pass',{type:'buy',yes:false},'You need $'+q.price+' to buy '+DEEDS[q.deed].name)

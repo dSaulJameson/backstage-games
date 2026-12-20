@@ -1,6 +1,6 @@
 # Backstage Games
 
-A browser arcade for comedy fans. Play [Backstage Games](https://backstage.games/) or run your own copy. The games include two fighting modes, co-op against hecklers, kart racing, wrestling, board games and short party games.
+A browser arcade for comedy fans. Play [Backstage Games](https://backstage.games/) or run your own copy. The games include Afterparty Royale, two fighting modes, co-op against hecklers, kart racing, wrestling, board games and short party games.
 
 [Suggest a character](https://github.com/dSaulJameson/backstage-games/issues/new?template=character.yml) · [Change a special](https://github.com/dSaulJameson/backstage-games/issues/new?template=move.yml) · [Pitch a game](https://github.com/dSaulJameson/backstage-games/issues/new?template=game.yml) · [Improve a game](https://github.com/dSaulJameson/backstage-games/issues/new?template=improvement.yml) · [Report a bug](https://github.com/dSaulJameson/backstage-games/issues/new?template=bug.yml)
 
@@ -15,7 +15,9 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open [the arcade](http://127.0.0.1:3100/), [Comedy Combat](http://127.0.0.1:3100/combat) or [Comedy Combat II](http://127.0.0.1:3100/combat2). The 3D game needs WebGL 2. Pick two comics and press the play button next to a special to watch it. For a multiplayer test, open the invite in a second tab. Guest play works without a database, API keys or a cloud account.
+Open [the arcade](http://127.0.0.1:3100/) or [Comedy Combat](http://127.0.0.1:3100/combat). Duels require WebGL 2. Ranked & Teams supports up to four players and has a Canvas fallback. Pick two comics and press the play button next to a special to watch it. For a multiplayer test, open the invite in a second tab. Guest play works without a database, API keys or a cloud account.
+
+[Afterparty Royale](http://127.0.0.1:3100/?game=royale) is a first-person street shooter for one to four connected players. Choose Midnight Metro (24 comics across 63 blocks), Neon City (12 comics) or Club Row (8 comics) and free-for-all or duos. CPUs fill out the match. Duos pair the first two seats and the next two. Move with arrows or WASD, turn with Q/E and hold Space for assisted fire. Click to capture the mouse and shoot, press Esc to release, or use twin sticks on touch. The left stick moves. The right stick aims and fires at its outer edge. Drag on the street for precision shots. On a controller, aim with the right stick and fire with the right trigger. Devices without WebGL 2 get the overhead view with directional fire. V dashes and B triggers a charged shockwave. Pick up guns, armor and health by running over them. The yellow radar dot marks the storm's destination. After a KO, watch your partner or the remaining opponents. Run `node scripts/check-royale.mjs` to exercise two clients and quick play.
 
 This repository contains the game clients, multiplayer server, shared simulations, account and ranking code, migrations and tests. It uses an original robot practice kit. The same fighter IDs, moves and controls work with stand-in portraits, stages, a short musical loop and chimes in place of spoken names. The hosted site's recordings, portraits, artwork, private data and operational configuration are separate. [How to work on the games](CONTRIBUTING.md).
 

@@ -398,7 +398,7 @@ function angleDiff(a, b) {
 
 // Humans throw the way they face, nudged toward the nearest thing worth
 // hitting. Returns [dx, dy, distance to that thing or null].
-function aimDirection(s, p, range = T.ballRange) {
+export function aimDirection(s, p, range = T.ballRange) {
   if (p.isBot) return [p.fx, p.fy, p.aimDist || null];
   const base = Math.atan2(p.fy, p.fx);
   const maxA = (T.aimAssistDeg * Math.PI) / 180;
@@ -417,7 +417,7 @@ function aimDirection(s, p, range = T.ballRange) {
       bestD = d;
     }
   };
-  for (const q of s.players) if (q.team !== p.team && q.frozen <= 0 && q.timeout <= 0) consider(q.x, q.y);
+  for (const q of s.players) if (q.team !== p.team && !q.out && q.invuln <= 0 && q.frozen <= 0 && q.timeout <= 0) consider(q.x, q.y);
   for (const f of s.forts) if (f.team !== p.team && f.alive) consider(f.x, f.y);
   return best === null ? [p.fx, p.fy, null] : [Math.cos(best), Math.sin(best), bestD];
 }
@@ -453,7 +453,7 @@ function trySpecial(s, p) {
   p.sp = 0;
   p.throwPose = T.throwPoseTime;
   p.stats.specials++;
-  ev(s, 'special', p.x, p.y, { player: p.id, kind });
+  ev(s, 'special', p.x, p.y, { player: p.id, kind, comic: p.comic.id });
 
   if (kind === 'golf') launch(s, p, dx, dy, { kind, speed: 860, range: 1000, lob: true });
   else if (kind === 'timeout') launch(s, p, dx, dy, { kind, speed: 540, range: 600 });

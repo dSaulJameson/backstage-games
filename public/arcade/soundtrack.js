@@ -2,6 +2,11 @@
 export function arcadeTrack(run){
   if(!run)return null
   const {game,state,seats}=run
+  if(game.id==='royale'){
+    if(!run.done)return 'arcade-hecklers'
+    if(!state.champion)return 'draw'
+    return state.track.duos?'team':state.champion
+  }
   if(!run.done){
     if(game.id==='rock')return null
     return 'arcade-'+(game.mini&&game.id!=='snowball'?'minis':game.id)

@@ -39,6 +39,33 @@ try{
   await p.click('#guestPlay')
   await p.waitForSelector('[data-game=kart]')
   await save(p,'index')
+  await p.setViewportSize({width:390,height:844})
+  await p.click('#pairNext')
+  await p.waitForFunction(()=>document.querySelector('#pair img').src.includes('big-jay-oakerson'))
+  await p.click('#pickCast')
+  assert.equal(await p.locator('#faces button').count(),roster.length)
+  const release='/build/'+'c'.repeat(40)
+  // Unversioned URLs can return several different generations of cached art.
+  const cards=await p.locator('#faces img').evaluateAll(images=>images.map(im=>new URL(im.src).pathname))
+  assert.deepEqual(cards,roster.map(f=>release+f.card))
+  assert((await p.locator('#pickDetail img').getAttribute('src')).startsWith(release+'/cards/'))
+  assert(await p.locator('#faces button').first().evaluate(el=>el.clientHeight>92&&el.scrollHeight<=el.clientHeight+1))
+  await p.fill('#search','butter knuckles')
+  await p.click('#faces button')
+  await p.waitForFunction(()=>document.querySelector('#features .duel').href.includes('fighter=bobby-kelly'))
+  await p.click('[data-game=hecklers]')
+  assert.match(await p.textContent('#myCard'),/Bobby Kelly/)
+  await p.click('#back')
+  await p.setViewportSize({width:1320,height:890})
+  for(const id of catalog.keys()){
+    await p.click('[data-game="'+id+'"]')
+    await p.waitForSelector('#shot canvas')
+    assert.match(await p.textContent('#myCard'),/Bobby Kelly/)
+    await p.click('#back')
+  }
+  await p.click('#pickCast')
+  await p.fill('#search',roster[0].name)
+  await p.click('#faces button')
   // Exercise every special on a real canvas and walk a whole tour, including
   // transitions and the final boss. UI room tests below use the real server.
   const painted=await p.evaluate(async roster=>{
@@ -105,8 +132,8 @@ try{
   const code=await p.textContent('#roomCode')
   const others=await Promise.all([402,900,980].map(n=>open(n,'arcade/?room='+code)))
   await p.waitForFunction(()=>document.querySelectorAll('.slot select').length===0)
-  await p.click('#action')
-  for(const client of [p,...others])await client.waitForSelector('#overlay')
+  // Arm all four observers before the host starts the timed intro.
+  await Promise.all([...[p,...others].map(client=>client.waitForSelector('#overlay')),p.click('#action')])
   await p.waitForSelector('#overlay',{state:'hidden'})
   await p.keyboard.down('ArrowRight')
   await p.keyboard.press('Space')

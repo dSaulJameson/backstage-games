@@ -34,7 +34,7 @@ try {
   const p=await browser.newPage({viewport:{width:1360,height:820}})
   p.setDefaultTimeout(6500)
   p.on('pageerror',e=>console.error(e.message))
-  await p.goto(origin+'/combat')
+  await p.goto(origin+'/combat?mode=party')
   await p.click('#billPause')
   const seen = new Set()
   for(let i=0;i<Math.ceil(roster.length/2);i++) {
@@ -103,6 +103,8 @@ try {
   assert.match(await p.textContent('#description'),/Hold J while turning/)
   await p.setViewportSize({width:1360,height:820})
   await p.goto(origin+'/combat')
+  await p.waitForSelector('#account span:text("Champion")')
+  await p.click('#party')
   await p.waitForSelector('#account span:text("Champion")')
   await p.click('#help')
   assert.equal(await p.textContent('#instructions tbody tr:nth-child(4) td:nth-child(2)'),'K')

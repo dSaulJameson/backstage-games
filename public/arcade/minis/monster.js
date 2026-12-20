@@ -404,7 +404,11 @@ function drawBlock(g, b) {
     const w = b.r * 2.3, h = w * art.naturalHeight / art.naturalWidth;
     ctx.drawImage(art, b.x - w / 2, b.y + b.r * 0.6 - h, w, h);
   } else {
-    g.box(b.x - b.r, b.y - b.r * 1.3, b.r * 2, b.r * 1.9, 14, '#eef6ff', '#9fbcd4', 2);
+    const ice=ctx.createLinearGradient(b.x-b.r,b.y-b.r,b.x+b.r,b.y+b.r);
+    ice.addColorStop(0,'#f4feff'); ice.addColorStop(.5,'#96dfff');
+    ice.addColorStop(.51,'#6fb0eb'); ice.addColorStop(1,'#3755a0');
+    g.box(b.x - b.r, b.y - b.r * 1.3, b.r * 2, b.r * 1.9, 14, ice, '#e8f7ff', 2);
+    g.text('❄',b.x,b.y-b.r*.13,{size:b.r*.92,color:'#edfaff'});
     g.box(b.x - b.r + 6, b.y - b.r * 1.3 + 5, b.r * 2 - 12, 14, 7, '#ffffff');
   }
 }
@@ -474,14 +478,15 @@ function drawHud(g, s) {
   cards.forEach((p, i) => {
     const x = x0 + i * (w + gap), y = 662, team = teams[p.team];
     g.box(x, y, w, 48, 14, '#0f1c36f0', team.color, 2.5);
-    g.text(character(p.character).name, x + 14, y + 16, { align: 'left', size: 18, color: team.light });
+    g.badge(p.character, team, x + 3, y + 3, 42);
+    g.text(character(p.character).name, x + 57, y + 16, { maxWidth: w - 146, align: 'left', size: 18, color: team.light });
     if (p.monster) {
-      g.text(`Monster · ${p.tags} frozen`, x + 14, y + 36, { align: 'left', size: 13, color: '#eaf6ff', weight: 'normal' });
+      g.text(`Monster · ${p.tags} frozen`, x + 57, y + 36, { maxWidth: w - 146, align: 'left', size: 13, color: '#eaf6ff', weight: 'normal' });
       const ready = p.stompCd === 0;
       g.box(x + w - 86, y + 13, 72, 22, 11, ready ? '#2f6f9f' : '#2b3140', ready ? '#bfe6ff' : '#59606e', 1.5);
       g.text(ready ? 'STOMP ✓' : 'STOMP…', x + w - 50, y + 24, { size: 12, color: ready ? '#ffffff' : '#8a93a3' });
     } else {
-      g.text(p.frozen ? 'FROZEN' : `Free ${p.freeT.toFixed(0)}s`, x + 14, y + 36, { align: 'left', size: 13, color: p.frozen ? '#9fd4f2' : '#eaf6ff', weight: 'normal' });
+      g.text(p.frozen ? 'FROZEN' : `Free ${p.freeT.toFixed(0)}s`, x + 57, y + 36, { align: 'left', size: 13, color: p.frozen ? '#9fd4f2' : '#eaf6ff', weight: 'normal' });
       if (p.rescues) g.text(`${p.rescues} rescue${p.rescues === 1 ? '' : 's'}`, x + w - 14, y + 24, { align: 'right', size: 14, color: '#ffd780' });
     }
   });

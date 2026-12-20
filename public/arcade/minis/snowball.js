@@ -10,7 +10,7 @@ export default {
   name: 'Snowball Fight',
   host: null,
   blurb: 'Freeze the others and be the last one standing.',
-  howTo: ['Three hits cost a life. Keep moving!', 'Build cover and use your special when the meter fills.'],
+  howTo: ['Hold throw for repeat shots. Three hits cost a life!', 'Build cover and use your special when the meter fills.'],
   controls: { move: 'Move and aim', a: 'Throw', b: 'Build', c: 'Special' },
   layout: 'ffa',
   minPlayers: 2,
@@ -25,15 +25,20 @@ export default {
     round.phase = 'play';
     return {
       round, brains: participants.map((p) => makeBot(p.skill, rng)),
+      repeat: participants.map(() => 0),
       outAt: participants.map(() => null), finished: false, ranking: null, events: round.events,
     };
   },
 
   step(state, inputs, dt) {
     const { round } = state;
-    stepRound(round, inputs.map((input) => ({
-      ...input, throw: input.a, build: input.b, special: input.c,
-    })), dt);
+    stepRound(round, inputs.map((input,i) => {
+      // Preserve every tap. Holding repeats at a slower cadence than tapping.
+      state.repeat[i]=Math.max(0,state.repeat[i]-dt);
+      const fire=input.a || (input.aHeld && !state.repeat[i]);
+      if(fire)state.repeat[i]=.38;
+      return {...input, throw:fire, build:input.b, special:input.c};
+    }), dt);
     round.players.forEach((p, i) => {
       if (p.out) state.outAt[i] ??= round.playT;
     });

@@ -259,14 +259,29 @@ export default {
         ctx.fill();
         ctx.restore();
       }
-      drawHole(g, s, p, hx);
       // The angler and their rod.
       const scale = (n === 4 ? 1.45 : 1.6) / Math.max(ch.size, 0.88), px = cx - 62;
-      oval(ctx, px, FEET_Y, 34, 8, '#2d4f7a35');
       const pose = p.phase === 'show' ? 'cheer' : p.phase === 'lost' || p.phase === 'scared' ? 'hit' : p.phase === 'cast' && p.pt < 0.35 ? 'throw' : 'idle';
-      g.character(px, FEET_Y, p.character, p.team, {
-        scale, pose, bob: p.phase === 'reel' ? Math.abs(Math.sin(p.pt * 18)) * 3 : p.phase === 'show' ? Math.abs(Math.sin(p.pt * 10)) * 6 : 0,
-      });
+      const stance = {
+        scale, pose, progress: p.pt / 0.35, bob: p.phase === 'reel' ? Math.abs(Math.sin(p.pt * 18)) * 3 : p.phase === 'show' ? Math.abs(Math.sin(p.pt * 10)) * 6 : 0,
+      };
+      ctx.save();
+      ctx.translate(0, FEET_Y);
+      ctx.scale(1, -.53);
+      ctx.globalAlpha *= .26;
+      g.character(px, 0, p.character, p.team, stance);
+      ctx.restore();
+      const pool = ctx.createRadialGradient(px, FEET_Y, 8, px, FEET_Y, 83);
+      pool.addColorStop(0, '#041232dc');
+      pool.addColorStop(.56, '#071b4c85');
+      pool.addColorStop(1, '#243fa200');
+      oval(ctx, px, FEET_Y, 84, 13, pool);
+      for(let j=0;j<18;j++){
+        const x=px+Math.sin(137*j)*64, y=FEET_Y+Math.sin(41*j)*10;
+        oval(ctx, x, y, 2+j%7, .75, '#d8faff58');
+      }
+      g.character(px, FEET_Y, p.character, p.team, stance);
+      drawHole(g, s, p, hx);
       drawRodAndLine(g, s, p, px, hx, scale);
       // Bucket of catches.
       drawBucket(g, cx + 118, HOLE_Y + 14, p.count);
@@ -280,10 +295,11 @@ export default {
       // Name plate and total.
       const plateW = Math.min(260, 1200 / n - 20);
       g.box(cx - plateW / 2, 574, plateW, 64, 16, team.dark + 'ee', team.light, 2);
-      g.text(ch.name, cx - plateW / 2 + 14, 594, { align: 'left', size: 20, color: '#ffffff' });
+      g.badge(p.character, team, cx - plateW / 2 + 4, 578, 56);
+      g.text(ch.name, cx - plateW / 2 + 70, 594, { maxWidth: plateW - 164, align: 'left', size: 20, color: '#ffffff' });
       g.text(`${p.total.toFixed(1)} lb`, cx + plateW / 2 - 14, 594, { align: 'right', size: 24, color: '#ffe9a6' });
       const bestText = p.best ? `Best: ${CATCHES[p.best.kind].name.replace('THE LEGENDARY ', '')} ${p.best.weight.toFixed(1)}` : 'No bites yet…';
-      g.text(bestText, cx - plateW / 2 + 14, 620, { align: 'left', size: 14, color: '#e8f2ff', weight: 'normal' });
+      g.text(bestText, cx - plateW / 2 + 70, 620, { maxWidth: plateW - 83, align: 'left', size: 14, color: '#e8f2ff', weight: 'normal' });
     });
     g.effects(dt);
   },

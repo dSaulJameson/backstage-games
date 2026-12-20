@@ -66,7 +66,7 @@ try {
     }
     if(Math.min(...counts)<3500)throw Error('Missing frame '+f.id)
     writeFileSync(out+'/'+f.id+'.png',png)
-    // Keep the shared 3D cards. New comics have a 2D fallback until render-cast runs.
+    // Only supply a fallback for new fighters without an illustration.
     if(!existsSync('public'+f.card))writeFileSync('public'+f.card,bytes(card))
     grid.fighters.push({id:f.id,name:f.name,sheet:f.id+'.png'})
   }

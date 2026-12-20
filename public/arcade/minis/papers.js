@@ -1,5 +1,5 @@
 import { rankPlayers } from './session.js';
-import { character, clock, oval, circle } from './graphics.js';
+import { character, clock, oval, circle, rider } from './graphics.js';
 
 const duration = 58;
 const HOUSES = 20, NEAR_Y = 446, FAR_Y = 384, NEAR_BASE = 458, FAR_BASE = 398, FORWARD = 80;
@@ -361,6 +361,11 @@ function drawHouse(g, s, h, x) {
   else {
     const body = ['#c0392b', '#2e6b5e', '#d98e2b'][h.art - 1];
     g.box(x - w * 0.44, base - hh * 0.62, w * 0.88, hh * 0.62, 6, body, '#5a2a1c', 2);
+    ctx.fillStyle='#48182d48';
+    for(let dy=14;dy<hh*.57;dy+=14)ctx.fillRect(x-w*.44,base-dy,w*.88,3);
+    ctx.fillRect(x-w*.44,base-hh*.6,w*.88,16);
+    g.box(x+w*.19,base-hh*.9,w*.09,hh*.27,2,body,'#421831',3);
+    g.box(x+w*.18,base-hh*.93,w*.11,9,2,'#fff');
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.moveTo(x - w * 0.52, base - hh * 0.58);
@@ -369,6 +374,14 @@ function drawHouse(g, s, h, x) {
     ctx.closePath();
     ctx.fill();
     for (const side of [-1, 1]) g.box(x + side * w * 0.3 - w * 0.08, base - hh * 0.46, w * 0.16, hh * 0.16, 4, '#ffe7a3', '#5a2a1c', 2);
+    for(const side of [-1,1]){
+      const wx=x+side*w*.3;
+      ctx.fillStyle='#5a2a1c';
+      ctx.fillRect(wx-2,base-hh*.46,4,hh*.16);
+      ctx.fillRect(wx-w*.08,base-hh*.39,w*.16,4);
+      g.box(wx-w*.09,base-hh*.30,w*.18,6,3,'#fff');
+    }
+    for(let j=-6;j<=6;j++)circle(ctx,x+j*w*.067,base-hh*.55,4,['#ffef99','#54f6cd','#ff9da9'][(j+6)%3]);
     g.box(x - w * 0.09, base - hh * 0.36, w * 0.18, hh * 0.34, 6, '#7a4a2a', '#4a2a16', 2);
     g.box(x - w * 0.22, base - 12, w * 0.44, 12, 3, '#e8e4f8', '#a9a2cf', 1.5);
   }
@@ -514,8 +527,15 @@ function drawRider(g, s, p, i) {
   const x = riderX(i, n), y = laneY(i, n), pedal = s.t * 9 + i;
   oval(ctx, x, y + 2, 44, 7, '#14161f60');
   drawBike(ctx, x, y, team, pedal);
+  const release=p.toss>0?Math.sin(Math.PI*clamp(p.toss/.25,0,1)):0;
+  if(rider(g,p.character,x+13,y-47,52,.026*Math.sin(pedal)-release*.12)){
+    // The nearest handlebar stays visible under the hand.
+    circle(ctx,x+13,y-47,2.7,'#171427');
+    circle(ctx,x+13,y-47,1.2,team.light);
+    return;
+  }
   g.character(x - 4, y - 22, p.character, p.team, {
-    scale: 0.86 / Math.max(0.9, ch.size), pose: p.toss > 0 ? 'throw' : 'idle', bob: Math.abs(Math.sin(pedal)) * 3,
+    scale: 0.86 / Math.max(0.9, ch.size), pose: p.toss > 0 ? 'throw' : 'idle', progress: 1 - p.toss / 0.25, bob: Math.abs(Math.sin(pedal)) * 3,
   });
 }
 
@@ -531,10 +551,11 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = x0 + i * (w + 14), team = g.teams[p.team], name = character(p.character).name;
     g.box(x, 70, w, 46, 14, '#2a2350e0', team.light, 2);
-    circle(ctx, x + 22, 93, 11, team.color);
-    g.text(String(i + 1), x + 22, 93, { size: 12, color: '#fff' });
-    g.text(name, x + 40, 84, { align: 'left', size: 17, color: '#fff' });
-    g.text(`${p.bag} papers${p.streak >= 2 ? ` · streak ×${p.streak}` : ''}`, x + 40, 104, { align: 'left', size: 12, color: p.streak >= 2 ? '#ffd348' : '#cfc9f2' });
+    g.badge(p.character, team, x + 3, 73, 40);
+    circle(ctx, x + 44, 103, 10, team.dark);
+    g.text(String(i + 1), x + 44, 103, { size: 12, color: '#fff' });
+    g.text(name, x + 59, 84, { maxWidth: w - 124, align: 'left', size: 17, color: '#fff' });
+    g.text(`${p.bag} papers${p.streak >= 2 ? ` · streak ×${p.streak}` : ''}`, x + 59, 104, { maxWidth: w - 115, align: 'left', size: 12, color: p.streak >= 2 ? '#ffd348' : '#cfc9f2' });
     g.text(String(p.score), x + w - 16, 93, { align: 'right', size: 26, color: '#ffd348' });
   });
   if (s.t < 4) {

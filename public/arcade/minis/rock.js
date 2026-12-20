@@ -292,7 +292,8 @@ export default {
       g.box(gm.left - 6, TOP - 46, gm.w + 12, HIT_Y - TOP + 98, 16, null, team.color, p.combo >= 8 ? 4 : 2.5);
       // Header: name, score, multiplier.
       g.box(gm.left - 6, TOP - 98, gm.w + 12, 46, 14, team.dark, team.light, 2);
-      g.text(ch.name, gm.left + 8, TOP - 75, { align: 'left', size: n === 4 ? 19 : 22, color: '#ffffff' });
+      g.badge(p.character, team, gm.left - 3, TOP - 95, 40);
+      g.text(ch.name, gm.left + 46, TOP - 75, { maxWidth: gm.w - 126, align: 'left', size: n === 4 ? 19 : 22, color: '#ffffff' });
       g.text(p.score.toLocaleString('en-US'), gm.left + gm.w - 6, TOP - 75, { align: 'right', size: n === 4 ? 22 : 26, color: '#ffe9a6' });
       // Hit line and targets
       ctx.fillStyle = '#ffffff55';
@@ -350,7 +351,7 @@ export default {
       oval(ctx, gm.cx, feet, 46, 10, '#00000070');
       const pose = p.oops > 0 ? 'hit' : p.strum > 0 ? 'throw' : p.combo >= 24 && phase < 0.5 ? 'cheer' : 'idle';
       g.character(gm.cx, feet, p.character, p.team, {
-        scale, pose, bob: p.combo >= 4 ? pulse * 7 : pulse * 2, flip: i >= n / 2,
+        scale, pose, progress: 1 - p.strum / 0.14, bob: p.combo >= 4 ? pulse * 7 : pulse * 2, flip: i >= n / 2,
       });
     });
     g.effects(dt);

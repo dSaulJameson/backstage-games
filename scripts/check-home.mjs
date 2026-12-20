@@ -3,7 +3,7 @@
 //   node scripts/check-home.mjs           cold-load timings for the current tree (throttled, headless)
 //   node scripts/check-home.mjs --baseline   the same timings for the committed HEAD homepage
 import {chromium} from 'playwright-core'
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {createGameServer} from '../server.mjs'
@@ -11,7 +11,7 @@ const roster=JSON.parse(readFileSync('roster.json'))
 const {http}=createGameServer(roster,{revision:'c'.repeat(40)})
 await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
 const base='http://127.0.0.1:'+http.address().port+'/'
-const browser=await chromium.launch({headless:true})
+const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']})
 try{
   if(process.argv.includes('--build'))await build()
   else await measure(process.argv.includes('--baseline'))
@@ -24,12 +24,17 @@ process.exit(0)
 async function build(){
   const p=await browser.newPage()
   await p.goto(base+'arcade/')
-  const out=await p.evaluate(async roster=>{
+  const art=existsSync('assets/royale-keyart.webp')?'data:image/webp;base64,'+readFileSync('assets/royale-keyart.webp').toString('base64'):null
+  const out=await p.evaluate(async ({roster,art})=>{
     const entry=document.querySelector('script[src$="/arcade/app.js"]').src
+    const {loadRing}=await import(new URL('./ring/index.js',entry))
+    await loadRing()
+    const {loadLandscape}=await import(new URL('./minis/scenery.js',entry))
     const {catalog}=await import(new URL('./catalog.js',entry))
-    const {preload,preloadPoses,still}=await import(new URL('./presentation.js',entry))
+    const {preload,preloadPoses,previewFighters,still}=await import(new URL('./presentation.js',entry))
     const {features,label}=await import(new URL('./covers.js',entry))
-    await Promise.all([preload(roster),preloadPoses(roster)])
+    await (await import(new URL('./royale/index.js',entry))).loadCity()
+    await preload(roster)
     const byId=new Map(roster.map(f=>[f.id,f]))
     const shrink=(source,width)=>{
       const c=document.createElement('canvas')
@@ -39,26 +44,63 @@ async function build(){
       return c.toDataURL('image/webp',.76)
     }
     const banner=new Image();banner.src='/banner.webp';await banner.decode()
-    const faceoff=new Image();faceoff.src='/combat2/faceoff.webp';await faceoff.decode()
+    const faceoff=document.createElement('canvas')
+    faceoff.width=800;faceoff.height=450
+    const g=faceoff.getContext('2d')
+    const bg=g.createLinearGradient(0,120,800,320)
+    for(const [at,color] of [[0,'#006ea4'],[.49,'#061634'],[.5,'#2d0b1b'],[1,'#dc4325']])bg.addColorStop(at,color)
+    g.fillStyle=bg;g.fillRect(0,0,800,450)
+    for(const [i,f] of roster.slice(0,2).entries()){
+      const img=new Image()
+      img.src=f.card||f.portrait;await img.decode()
+      g.save()
+      if(i){g.translate(800,0);g.scale(-1,1)}
+      g.drawImage(img,0,8,410,410*img.height/img.width)
+      g.restore()
+    }
     const files={banner:shrink(banner,640),combat2:shrink(faceoff,560)},posters=[]
-    ;[...catalog.values()].forEach((item,i)=>{
+    for(const id of ['creek','cellar','stand','store','mothership']){
+      const im=new Image()
+      im.src='/stages/'+id+'.webp';await im.decode()
+      files['stage-'+id]=shrink(im,704)
+    }
+    for(const [i,item] of [...catalog.values()].entries()){
+      await loadLandscape(item.id)
+      await preloadPoses(previewFighters(item,roster,i))
       const look=features[item.id]
-      files[item.id]=shrink(still(item,roster,i),look?640:400)
+      if(look&&item.id!=='royale'){
+        const im=new Image()
+        im.src=(byId.get(look[1])??roster[0]).card
+        await im.decode()
+        const c=document.createElement('canvas')
+        c.height=210;c.width=Math.round(c.height*im.width/im.height)
+        c.getContext('2d').drawImage(im,0,0,c.width,c.height)
+        files['cover-'+item.id]=c.toDataURL('image/webp',.78)
+      }
+      files[item.id]=shrink(still(item,roster,i,undefined,undefined,item.id==='wrestling'),item.id==='wrestling'?768:look?496:360)
+      if(item.id==='royale'&&art){
+        const img=new Image();img.src=art;await img.decode()
+        const c=document.createElement('canvas');c.width=1080;c.height=Math.round(c.width*img.height/img.width)
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+        files.royale=c.toDataURL('image/webp',.81)
+      }
       posters.push({id:item.id,name:item.name,label:label(item),feature:!!look,
         ...look&&{card:(byId.get(look[1])??roster[0]).card,tone:look[2]}})
-    })
+    }
     return {files,posters}
-  },roster)
+  },{roster,art})
   mkdirSync('public/previews',{recursive:true})
-  let total=0
+  let total=0,count=0
   for(const [id,url] of Object.entries(out.files)){
+    if(process.argv.includes('--royale')&&id!=='royale')continue
+    count++
     const data=Buffer.from(url.split(',')[1],'base64')
     assert(url.startsWith('data:image/webp'),'WebP encoding unavailable')
     writeFileSync('public/previews/'+id+'.webp',data);total+=data.length
   }
   writeFileSync('public/arcade/posters.js','// Generated by scripts/check-home.mjs --build. Do not edit.\nexport const posters='+
     JSON.stringify(out.posters).replaceAll('},{','},\n{')+'\n')
-  console.log('wrote',Object.keys(out.files).length,'thumbnails,',Math.round(total/1024),'KiB')
+  console.log('wrote',count,'thumbnails,',Math.round(total/1024),'KiB')
 }
 
 async function measure(baseline){

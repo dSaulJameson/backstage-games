@@ -1,5 +1,6 @@
 import {CAST_FRAMES,RELEASE_FRAME,SPECIAL_COST,projectileStats,POCKET,matchScale} from '../../powers.js'
 import {draw} from './view.js'
+import {BLOCK,chapters,clearClub,intermission,crossing,hazards,initiate,spotlight} from './campaign.js'
 
 export const stops=[
   ['cellar','Comedy Cellar','heckler','heckler'],
@@ -8,7 +9,7 @@ export const stops=[
   ['store','The Comedy Store','critic','stag'],
   ['mothership','Comedy Mothership','critic','booker']
 ]
-const stats={
+export const stats={
   heckler:{hp:36,speed:2.5,reach:113,tell:29,cost:11},
   filmer:{hp:28,speed:2.9,reach:285,tell:44,cost:10},
   stag:{hp:53,speed:2,reach:340,tell:39,cost:18},
@@ -33,17 +34,25 @@ function fx(s,p,kind,x,y,life,extra={}){
   s.effects.push({kind,x,y,age:0,life,dir:p.dir,owner:p,...extra})
 }
 function spawn(s){
-  const [,,first,last]=stops[s.stop], count=s.players.length
-  const final=s.stop===4&&s.wave===1
-  const total=final?count:Math.min(7,1+count+Math.floor((s.stop+s.wave)/3))
+  const count=s.players.length, lineup=chapters[s.stop].waves[s.wave]
+  const showdown=s.wave===1&&(s.stop===4||s.stop===2)
+  const total=showdown?count:Math.min(7,1+count+Math.floor((s.stop+s.wave)/3))
+  if(!s.wave)for(const p of s.players)p.entry=p.points
+  s.sceneTick=0
   for(let i=0;i<total;i++){
-    const variants=['heckler','filmer','stag','critic']
-    const type=i===0?(s.wave?last:first):variants[(i+s.stop+s.wave)%variants.length]
+    const type=lineup[i%lineup.length]
     const left=(i%3===2||s.wave&&i%2===1)
-    const x=s.stop*1280+(left?46+(i-1)*16:1125-(i%4)*114)
+    const x=s.stop*BLOCK+(left?110+(i-1)*55:1085-(i%4)*114)
     const y=476+(i*71+36*s.wave)%173
-    const hp=stats[type].hp+(type==='booker'?75*(count-1):s.stop*3)
-    s.enemies.push({...actor(x,y,left?1:-1,hp),type,cooldown:40+i*6,wind:0,charge:0})
+    const elite=i===0&&showdown
+    const hp=elite?(type==='booker'?252+94*(count-1):126+42*(count-1)):stats[type].hp+s.stop*3
+    const q={...actor(x,y,left?1:-1,hp),type,cooldown:40+i*6,wind:0,charge:0,elite,phase:1,guard:0}
+    s.enemies.push(q)
+    if(elite){
+      s.leader=q
+      s.cutin=86
+      s.events.push({type:'bell',x:640})
+    }
   }
   s.banner=85
   s.gap=0
@@ -55,7 +64,9 @@ function create({participants,roster,rng}){
     revive:0,chain:0,buffer:0
   }))
   const s={players,rng,enemies:[],events:[],effects:[],drops:[],camera:0,stop:0,
-    wave:0,tick:0,shake:0,go:false,finished:false,ranking:null,score:0}
+    wave:0,tick:0,shake:0,go:false,finished:false,ranking:null,
+    streak:0,streakTime:0,best:0,multiplier:1,breakTime:0,cutin:0,leader:null,
+    traps:[],accents:[],tickets:[],cases:[],totalPasses:0,passes:0}
   spawn(s)
   return s
 }
@@ -67,15 +78,38 @@ function physics(p){
   if(p.z||p.vz){p.z=Math.max(0,p.z+p.vz);p.vz=p.z?p.vz-.61:0}
 }
 function hit(s,p,q,damage,kind,force=0,lift=0){
-  if(!alive(q))return
+  if(!alive(q)||q.guard)return
   const dir=Math.sign(q.x-p.x)||p.dir
   const isBoss=q.type==='booker'
   q.hp=Math.max(0,q.hp-damage)
-  q.vx=dir*force*(isBoss?.42:1)
-  q.vz=lift*(isBoss?.48:1)
+  if(isBoss&&q.phase<3&&q.hp<=Math.floor(q.max*(3-q.phase)/3)){
+    q.hp=Math.floor(q.max*(3-q.phase)/3)
+    q.phase++
+    q.guard=52
+    // Vault out of a corner before the next phase. The landing marker
+    // stays fixed for the whole warning, even if the crew changes lanes.
+    q.landing=s.camera+(q.x>s.camera+640?367:913)
+    q.runup=q.x
+    q.vx=q.vz=q.z=0
+    initiate(s,q,'wave',q.landing,q.y,51)
+    if(q.phase===3)initiate(s,q,'wave',q.landing,q.y,106)
+    s.events.push({type:'bell',x:q.x-s.camera})
+  }
+  q.vx=q.guard?0:dir*force*(isBoss?.42:1)
+  q.vz=q.guard?0:lift*(isBoss?.48:1)
   q.wind=q.charge=0
   q.cooldown=18
-  p.points+=damage*5
+  // A crew shares a two-second combo window. The player who lands the
+  // hit gets the points, but even an assist can push the whole team up a tier.
+  s.streakTime=120
+  s.best=Math.max(s.best,++s.streak)
+  const tier=Math.min(4,1+Math.floor(s.streak/5))
+  if(tier>s.multiplier){
+    for(const ally of s.players)if(alive(ally))ally.energy=Math.min(100,ally.energy+5)
+    event(s,'bonus',q.x)
+  }
+  s.multiplier=tier
+  p.points+=damage*5*tier
   if(kind==='drain')p.hp=Math.min(p.max,p.hp+12)
   if(kind==='punch'||kind==='kick')p.energy=Math.min(100,p.energy+9)
   s.shake=kind==='punch'?3:6
@@ -86,7 +120,11 @@ function hit(s,p,q,damage,kind,force=0,lift=0){
   }else{
     pose(q,'ko',24)
     p.kos++
-    p.points+=200
+    p.points+=200*tier
+    if(isBoss){
+      for(const ally of s.players)ally.points+=2000
+      spotlight(s,'payout',q.x,q.y-101,2000)
+    }
     fx(s,p,'ko',q.x,q.y-86,23)
     if(s.rng()<.19)s.drops.push({x:q.x,y:q.y,life:630})
   }
@@ -141,7 +179,7 @@ function player(s,p,i){
   if(!alive(p)){
     const help=s.players.find(q=>alive(q)&&distance(q,p)<95)
     p.revive=help?p.revive+1:Math.max(0,p.revive-1)
-    if(p.revive>=78){p.hp=58;p.inv=95;p.revive=0;pose(p,'idle',0);event(s,'bonus',p.x)}
+    if(p.revive>=78){p.hp=58;p.inv=95;p.revive=0;pose(p,'idle',1);event(s,'bonus',p.x)}
     return
   }
   p.energy=Math.min(100,p.energy+.062)
@@ -177,6 +215,13 @@ function player(s,p,i){
   if(p.action==='special')cast(s,p)
   if((p.action==='attack'&&p.age===6)||(p.action==='kick'&&p.age===11)){
     const kick=p.action==='kick'
+    // A well-timed jab sends a one-star review back through its own lane.
+    for(const e of s.effects)if(e.kind==='review'&&Math.abs(e.lane-p.y)<66&&Math.abs(e.x-p.x)<188){
+      Object.assign(e,{kind:'reply',dir:-e.dir,owner:p,speed:745,damage:31,knock:500,age:0,life:95})
+      p.energy=Math.min(100,p.energy+16)
+      spotlight(s,'reply',e.x,e.y)
+      event(s,'bonus',p.x)
+    }
     for(const q of s.enemies)if(inLine(p,q,kick?166:133,kick?65:52)){
       hit(s,p,q,kick?19:11,kick?'kick':'punch',kick?10:2,kick?4:0)
     }
@@ -184,13 +229,33 @@ function player(s,p,i){
 }
 function enemy(s,q){
   physics(q)
+  if(q.guard&&alive(q)){
+    q.guard--;q.action='block'
+    if(q.type==='booker'){
+      const u=Math.min(1,(52-q.guard)/39)
+      q.x=q.runup+(q.landing-q.runup)*u
+      q.z=342*u*(1-u)
+      q.dir=q.x>s.camera+640?-1:1
+      if(q.guard===13){s.shake=5;spotlight(s,'smash',q.x,q.y-28)}
+    }
+    return
+  }
   if(!alive(q)||q.lock)return
   const p=closest(q,s.players)
   if(!p)return
   const spec=stats[q.type]
   if(q.charge){
-    q.charge--;q.x+=q.dir*10;q.action='run'
+    q.charge--;q.x+=q.dir*(q.elite?17:10);q.action='run'
     for(const a of s.players)if(inLine(q,a,84))hurt(s,q,a)
+    if(q.elite&&(!q.charge||q.x<=s.camera+122||q.x>=s.camera+1158)){
+      pose(q,'hit',44);q.charge=0;s.shake=6;q.cooldown=42
+      spotlight(s,'smash',q.x,q.y-70)
+    }
+    return
+  }
+  if(q.elite&&q.type==='stag'&&(s.sceneTick===2||s.sceneTick%212===0)){
+    q.y=p.y;q.dir=Math.sign(p.x-q.x)||1;q.guard=52;q.wind=q.vx=q.vz=q.z=0
+    initiate(s,q,'rush',q.x,q.y,52)
     return
   }
   if(q.wind){
@@ -242,65 +307,78 @@ function projectiles(s){
 }
 function finish(s,win){
   s.finished=true;s.win=win
-  s.ranking=s.players.map((p,index)=>({index,place:1,stat:p.kos+' KOs · '+p.points+' pts'}))
+  s.ranking=s.players.map((p,index)=>({index,place:1,stat:p.kos+' KOs · '+p.points+' pts · '+s.best+' hit streak · '+s.totalPasses+'/12 tickets'}))
 }
 function step(s,inputs){
   if(s.finished)return
   s.tick++
+  if(s.tick>=60*599)return finish(s,false)
+  if(s.breakTime){intermission(s,inputs);return}
+  if(s.cutin){s.cutin--;return}
+  s.sceneTick++
+  s.accents=s.accents.filter(a=>++a.age<36)
+  if(s.streakTime>0&&--s.streakTime===0){s.streak=0;s.multiplier=1}
   if(s.shake)s.shake--
   if(s.banner)s.banner--
   s.players.forEach((p,i)=>player(s,p,inputs[i]))
-  const base=s.stop*1280
+  for(const p of s.players)p.trail=Math.max(p.hp,(p.trail??p.hp)-.7)
+  const base=s.stop*BLOCK
   // The leading player pulls the shared camera. Keep slower allies in frame.
   const lead=Math.max(...s.players.filter(alive).map(p=>p.x))
-  if(s.go)s.camera=clamp(lead-585,s.camera,base+1280)
+  if(s.go)s.camera=clamp(lead-585,s.camera,base+BLOCK)
+  // Ease overlapping allies apart along the lane. Don't displace a revive,
+  // launch, or a signature during its active frames.
+  for(const p of s.players)for(const q of s.players){
+    if(p.index>=q.index||!alive(p)||!alive(q)||p.z||q.z||p.lock||q.lock)continue
+    const dx=q.x-p.x
+    if(Math.abs(dx)>=79||Math.abs(p.y-q.y)>=39)continue
+    const shift=Math.min(2,(79-Math.abs(dx))*.5)*(Math.sign(dx)||1)
+    p.x-=shift;q.x+=shift
+  }
   for(const p of s.players)p.x=clamp(p.x,s.camera+62,s.camera+1218)
   for(const q of s.enemies){
     enemy(s,q)
-    if(alive(q))q.x=clamp(q.x,s.camera+60,s.camera+1220)
+    if(alive(q))q.x=clamp(q.x,s.camera+(q.elite?122:72),s.camera+(q.elite?1158:1208))
     for(const other of s.enemies){
       if(other===q||!alive(other)||!alive(q)||q.wind||q.lock)continue
       if(Math.abs(q.y-other.y)<31&&Math.abs(q.x-other.x)<69)q.y=clamp(q.y+(q.y>=other.y?1:-1),466,657)
     }
   }
   projectiles(s)
+  if(s.go)crossing(s,hurt)
+  else hazards(s,hurt,pose)
   s.drops=s.drops.filter(d=>{
     const p=s.players.find(a=>alive(a)&&distance(a,d)<66)
     if(p){p.hp=Math.min(p.max,p.hp+21);p.energy=Math.min(100,p.energy+15);event(s,'pickup',p.x)}
     return !p&&--d.life>0&&d.x>s.camera
   })
   s.enemies=s.enemies.filter(q=>alive(q)||q.lock)
-  if(!s.players.some(alive)||s.tick>=60*599)return finish(s,false)
+  if(!s.players.some(alive))return finish(s,false)
   if(!s.enemies.length&&!s.go&&++s.gap>=38){
     if(!s.wave){s.wave=1;spawn(s)}
     else if(s.stop===stops.length-1)return finish(s,true)
-    else{
-      s.go=true;s.ambush=false
-      for(const p of s.players){
-        p.hp=Math.min(p.max,p.hp+22);p.energy=Math.min(100,p.energy+20);p.revive=0
-        if(p.action==='ko')pose(p,'idle',0)
-      }
-    }
+    else{clearClub(s);s.leader=null}
   }
-  if(s.go&&!s.ambush&&s.camera>base+160){
-    s.ambush=true
-    for(let i=0;i<Math.ceil(s.players.length/2);i++){
-      const type=i?'heckler':'stag'
-      s.enemies.push({...actor(s.camera+1160,510+i*106,-1,stats[type].hp),type,cooldown:0,wind:0,charge:0})
-    }
-  }
-  if(s.go&&s.camera>=base+1280){
-    s.go=false;s.stop++;s.wave=0;s.drops=[];spawn(s)
+  if(s.go&&s.camera>=base+BLOCK){
+    s.go=false;s.stop++;s.wave=0;s.drops=[];s.tickets=[];s.cases=[];spawn(s)
   }
 }
 function bot(s,i){
   const p=s.players[i],enemy=closest(p,s.enemies)
-  const target=s.players.find(q=>q.hp===0)||enemy
-  if(!target){
+  if(s.breakTime||s.cutin)return {}
+  if(s.go&&!s.players.some(q=>q.hp===0)){
     const humans=s.players.filter(q=>q.human&&alive(q))
-    const wait=humans.length&&p.x>Math.max(...humans.map(q=>q.x))+120
-    return {mx:s.go&&!wait?1:0,my:0}
+    const front=humans.length?Math.max(...humans.map(q=>q.x)):s.players[0].x
+    const wait=p.x>front-p.index*151+6
+    // Only one runner needs to take the ticket line. Keep partner lanes
+    // staggered so a single flight case is a decision, not a team wipe.
+    const ticket=!i&&s.tickets.find(o=>o.x>=p.x-16)
+    const lane=ticket?.y??[540,635,488,610][i]
+    const danger=s.cases.some(o=>Math.abs(o.y-p.y)<60&&o.x-p.x>76&&o.x-p.x<145)
+    return {mx:wait?0:1,my:Math.abs(lane-p.y)>12?Math.sign(lane-p.y):0,b:danger}
   }
+  const target=s.players.find(q=>q.hp===0)||enemy
+  if(!target)return {mx:0,my:0}
   const dx=target.x-p.x,dy=target.y-p.y,range=Math.abs(dx)
   const aligned=Math.abs(dy)<36
   const special=p.comic.move.kind
@@ -309,14 +387,14 @@ function bot(s,i){
     range<(['blast','stun'].includes(special)?510:special==='dash'?290:148)
   return {mx:range>(target===enemy?86:45)?Math.sign(dx):0,my:Math.abs(dy)>15?Math.sign(dy):0,
     aHeld:aligned&&range<130,c:aligned&&p.energy>=SPECIAL_COST&&reach&&s.tick%7===0,
-    b:target.wind===13&&p.skill>.75}
+    b:target.wind===13&&p.skill>.75||s.traps.some(a=>a.delay-a.age===16&&p.skill>.45)}
 }
 export const street={
   id:'hecklers',name:'Heckler Havoc',layout:'coop',minPlayers:1,maxPlayers:4,duration:600,
-  blurb:'Get your crew to the show. Clear five club streets and take down the crooked booker.',
+  blurb:'Fight through five comedy clubs. Chase backstage tickets, crash a wedding and take down the crooked booker.',
   howTo:['Move across the street and line up with your rivals. Hold A to string hits together.',
-    'Jump over attacks. Spend 40 hype on your signature move.',
-    'Stand by a fallen teammate to revive them. Follow GO to the next club.'],
+    'Jump over danger. Spend 40 hype on a special. Chain team hits within 2 seconds for up to 4× points.',
+    'Stand by a fallen teammate to revive them. Choose a perk between shows, then chase all three tickets.'],
   controls:{move:'Move',a:'Combo',b:'Jump',c:'Special'},
   create,step,bot,draw
 }

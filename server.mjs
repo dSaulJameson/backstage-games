@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
+import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { dirname, extname, join, sep } from 'node:path';
@@ -11,6 +12,11 @@ import { versus } from './versus.mjs';
 import { DIFFICULTIES, FORMATS, HZ, balanceBots, makeRoom, nextRound, reset, setInput, snapshot, step } from './engine.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+// The public sample edition can run with the procedural winter stages.
+const winterArt = ['summit','aurora'].every(id=>existsSync(join(ROOT,'public','stages',id+'.webp')));
+const stageFlags = [['backlot-art','street/backlot.webp'],['stands-art','ring/stands.webp'],['champion-art','ring/zac-amico-title.webp'],['ring-cels','ring/zac-guard.webp'],['paint-art','../paint/big-jay-oakerson.webp'],['field-art','../paint/field/big-jay-oakerson.webp']]
+  .filter(([,file])=>existsSync(join(ROOT,'public/arcade',file)))
+  .map(([name])=>'<meta name="'+name+'" content="available">').join('');
 const STAGES = new Set(['store', 'cellar', 'stand', 'mothership', 'creek']);
 const TYPES = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -28,11 +34,20 @@ async function serve(req, res, assetPrefix) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
   try {
     const url = new URL(req.url, 'http://localhost');
-    // Legacy Combat invites were shared from the root before the arcade launched.
-    const combat = ['/combat', '/combat/'].includes(url.pathname) ||
-      (url.pathname === '/' && url.searchParams.has('room'));
-    let path = ['/combat2', '/combat2/'].includes(url.pathname) ? 'combat2/index.html'
-      : combat ? 'index.html' : ['/', '/arcade', '/arcade/'].includes(url.pathname)
+    // Keep both generations of invite links. Duel and party codes use
+    // separate namespaces, so preserve which server should receive them.
+    if (['/combat2','/combat2/','/combat2/index.html','/index.html'].includes(url.pathname)) {
+      if (url.pathname === '/index.html') url.searchParams.set('mode','party');
+      else if (url.searchParams.has('room')) {
+        url.searchParams.set('duel',url.searchParams.get('room'));
+        url.searchParams.delete('room');
+      }
+      return res.writeHead(307,{Location:'/combat'+url.search}).end();
+    }
+    const combat = ['/combat', '/combat/'].includes(url.pathname);
+    const party = (combat || url.pathname === '/') && url.searchParams.has('room') ||
+      combat && url.searchParams.get('mode') === 'party';
+    let path = party ? 'index.html' : combat ? 'combat2/index.html' : ['/', '/arcade', '/arcade/'].includes(url.pathname)
       ? 'arcade/index.html' : decodeURIComponent(url.pathname).slice(1);
     // A release-specific directory also versions every relative ES module import.
     const versioned = assetPrefix && path.startsWith(assetPrefix);
@@ -53,17 +68,19 @@ async function serve(req, res, assetPrefix) {
     let data = await readFile(canonical);
     if (path.endsWith('.html')) {
       let html = data.toString('utf8');
+      if (path === 'combat2/index.html' || path === 'index.html') html = html.replace('<head>', '<head>'+stageFlags);
+      if (path === 'arcade/index.html') html = html.replace('<head>', '<head>'+stageFlags+(winterArt?'<meta name="winter-art" content="available">':''));
       if (html.includes('<!-- shared dialogs -->')) {
         const dialogs = await readFile(join(base, 'account-dialogs.html'), 'utf8');
         html = html.replace('<!-- shared dialogs -->', () => dialogs);
       }
       if (assetPrefix) {
-        html = html.replace(/\b(src|href)="\/([\w./-]+\.(?:js|css))"/g, '$1="/' + assetPrefix + '$2"');
+        html = html.replace(/\b(src|href)="\/([\w./-]+\.(?:js|css|webp))"/g, '$1="/' + assetPrefix + '$2"');
       }
       data = Buffer.from(html);
     }
     const script = versioned && /\.(js|css)$/.test(path);
-    if (script || /^music\/[a-z0-9-]+\.[a-f0-9]{12}\.mp3$/.test(path)) {
+    if (versioned || /^music\/[a-z0-9-]+\.[a-f0-9]{12}\.mp3$/.test(path)) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
     if (data.length > 1024 && /\.(html|css|js|svg|json)$/.test(path)) {

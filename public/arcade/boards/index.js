@@ -33,7 +33,7 @@ function make(id,{participants,roster,seed}){
   board.events.length=0
   return {tour:isTour,board,events:[],finished:false,ranking:null,needsMini:false,
     cursor:0,options:choices(board),dir:0,repeat:0,delay:0,age:0,time:0,
-    dice:[],trails:[],headline:isTour?'Your first headline awaits':'Build a circuit of your own'}
+    promptId:seed>>>0,rollTime:-10,dice:[],trails:[],headline:isTour?'Your first headline awaits':'Build a circuit of your own'}
 }
 const wildCards={
   snowday:'Sponsor bonus', sledrace:'Express ride', ambush:'Heckler attack', mitten:'Lost your mic',
@@ -51,7 +51,11 @@ function answer(s,action) {
   s.trails=old.map(p=>[p.pos])
   let tag=''
   const roll=b.events.find(e=>e.type==='roll')
-  if(roll) s.dice=roll.dice
+  if(roll) {
+    s.rollTime=s.time
+    s.dice=roll.dice
+    s.rolledBy=actor
+  }
   else if (actor!==b.prompt?.player) s.dice=[]
   for(const e of b.events) {
     if(e.type==='step')s.trails[e.player].push(e.to)
@@ -76,13 +80,16 @@ function answer(s,action) {
   const delta=actor===undefined?0:b.players[actor].cookies-old[actor].cash
   const headline=[actor===undefined?'':'P'+(actor+1),tag||'Next up',delta?(delta>0?'+$':'-$')+Math.abs(delta):''].filter(Boolean)
   s.headline=headline.join('    ')
+  s.changes=b.players.map((p,i)=>p.cookies-old[i].cash)
+  s.changedAt=s.time
+  s.promptId++
   b.events.length=0
   s.options=choices(b)
   s.cursor=0
   s.dir=0
   s.repeat=0
   s.age=0
-  s.delay=Math.min(82,Math.max(...s.trails.map(t=>t.length-1))*5+14)
+  s.delay=Math.min(82,Math.max(...s.trails.map(t=>t.length-1))*5+14)+(roll?18:0)
   if (b.over) finish(s)
 }
 
@@ -104,9 +111,10 @@ function step(s,inputs,dt) {
     s.repeat=dir!==s.dir?19:7
   }
   s.dir=dir
+  if(Number.isInteger(i.choice)&&s.options[i.choice])s.cursor=i.choice
   if(i.c||s.age>=1200) {
     answer(s,(s.tour?tourBot:empireBot)(s.board))
-  } else if (i.a||i.b) {
+  } else if (i.a||i.b||i.choice===s.cursor) {
     let opt=s.options[s.cursor]
     if (i.b) opt=s.options.find(o=>o.action.yes===false||o.action.type==='cancel')||s.options[0]
     const action={...opt.action}

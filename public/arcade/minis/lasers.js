@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { setPiece } from './sets.js';
 import { character, clock, oval, circle } from './graphics.js';
 
 // Spotlight Dodge: telegraphed beams sweep the workshop floor; hop over them or step aside.
@@ -310,8 +311,7 @@ export default {
 
   draw(g, s, dt) {
     const { ctx } = g;
-    if (!g.background('mg_lasers_bg', '#1d2433')) drawFallbackRoom(g);
-    g.box(F.x0-4,F.y0-4,F.x1-F.x0+8,F.y1-F.y0+8,7,'#151533a8','#6dfaff88',3);
+    setPiece(g,'lasers',s.t);
     drawFloorGrid(ctx, s.t);
 
     // Beams are clipped to the floor.
@@ -353,14 +353,6 @@ export default {
   },
 };
 
-function drawFallbackRoom(g) {
-  const { ctx } = g;
-  ctx.fillStyle = '#3a2a22';
-  ctx.fillRect(0, 0, g.w, 110);
-  ctx.fillStyle = '#2a2f3a';
-  ctx.fillRect(0, 110, g.w, g.h - 110);
-  g.box(F.x0 - 14, F.y0 - 14, F.x1 - F.x0 + 28, F.y1 - F.y0 + 28, 10, '#253a5c', '#3c4f70', 3);
-}
 
 function drawFloorGrid(ctx, t) {
   ctx.strokeStyle = '#8fb6ff14';
@@ -380,14 +372,15 @@ function drawFloorGrid(ctx, t) {
 function drawWarning(g, s, b, geo) {
   const { ctx } = g, left = b.t0 + b.warn - s.t, pulse = 0.45 + 0.45 * Math.abs(Math.sin(s.t * (left < 0.4 ? 22 : 10)));
   ctx.globalAlpha = pulse;
-  ctx.strokeStyle = '#ff4d5e';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#3e102d';
+  ctx.lineWidth = 8;
   ctx.setLineDash([14, 10]);
   ctx.lineDashOffset = -s.t * 60;
   ctx.beginPath();
   ctx.moveTo(geo.x1, geo.y1);
   ctx.lineTo(geo.x2, geo.y2);
   ctx.stroke();
+  ctx.strokeStyle='#ff9a83';ctx.lineWidth=4;ctx.stroke();
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   // Direction arrows for moving beams.
@@ -471,11 +464,12 @@ function drawRunner(g, s, p) {
   const { ctx } = g, team = g.teams[p.team];
   const lift = p.hop > 0 ? Math.sin((1 - p.hop / HOP_TIME) * Math.PI) * 46 : 0;
   const blink = p.invuln > 0 && Math.floor(s.t * 14) % 2 === 0;
-  const pose = p.hurt > 0 ? 'hit' : p.hop > 0 ? 'cheer' : p.moving ? (Math.floor(s.t * 10) % 2 ? 'walk1' : 'walk2') : 'idle';
+  const pose = p.hurt > 0 ? 'hit' : p.hop > 0 ? 'jump' : p.moving ? (Math.floor(s.t * 10) % 2 ? 'walk1' : 'walk2') : 'idle';
   ctx.globalAlpha = blink ? 0.35 : 1;
   g.character(p.x, p.y, p.character, p.team, { scale: 0.92, pose, flip: p.dir < 0, bob: lift + (p.moving && !p.hop ? Math.abs(Math.sin(s.t * 20)) * 3 : 0) });
   ctx.globalAlpha = 1;
-  const name = character(p.character).name, w = Math.max(60, name.length * 9.5 + 22), y = p.y - 98 - lift;
+  const name = character(p.character).name, w = Math.max(60, name.length * 9.5 + 22);
+  const y = p.y - lift < 192 ? p.y+24 : p.y - 120 - lift;
   g.box(p.x - w / 2, y - 12, w, 24, 11, team.dark + 'e6', team.light, 1.5);
   g.text(name, p.x, y, { size: 15, color: '#ffffff' });
   let hx = p.x - (HEARTS - 1) * 9;
@@ -495,10 +489,11 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = x0 + i * (w + gap), y = 660, team = teams[p.team], out = p.hearts <= 0;
     g.box(x, y, w, 50, 14, out ? '#1b1f2bb0' : '#141824f0', team.color, 2.5);
-    g.text(character(p.character).name, x + 14, y + 16, { align: 'left', size: 18, color: out ? '#8a93a3' : team.light });
+    g.badge(p.character, team, x + 3, y + 3, 44);
+    g.text(character(p.character).name, x + 57, y + 16, { maxWidth: w - 146, align: 'left', size: 18, color: out ? '#8a93a3' : team.light });
     if (out) g.text('ZAPPED', x + w - 14, y + 25, { align: 'right', size: 20, color: '#ff8a96' });
     else {
-      for (let k = 0; k < HEARTS; k++) g.text('♥', x + 20 + k * 22, y + 36, { size: 20, color: k < p.hearts ? '#ff5d73' : '#3a4152' });
+      for (let k = 0; k < HEARTS; k++) g.text('♥', x + 65 + k * 22, y + 36, { size: 20, color: k < p.hearts ? '#ff5d73' : '#3a4152' });
       const ready = p.hopCd === 0;
       g.box(x + w - 86, y + 14, 72, 22, 11, ready ? '#2f8f5f' : '#2b3140', ready ? '#9af3b7' : '#59606e', 1.5);
       g.text(ready ? 'HOP ✓' : 'HOP…', x + w - 50, y + 25, { size: 13, color: ready ? '#ffffff' : '#8a93a3' });

@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { setPiece } from './sets.js';
 import { character, clock, oval, circle } from './graphics.js';
 
 // Aftershow Dogs: every player has a conveyor belt carrying the same
@@ -251,7 +252,7 @@ export default {
 
   draw(g, s, dt) {
     const { ctx, teams } = g, n = s.players.length, v = speedAt(s.t);
-    if (!g.background('mg_hotdogs_bg', '#1f4a33')) drawFallbackStand(g);
+    setPiece(g,'hotdogs',s.t);
     g.box(24, 18, 300, 42, 12, '#3a1a12e8', '#ffcf6a');
     g.text('Aftershow Dogs', 42, 39, { align: 'left', size: 21, color: '#fff1d6' });
     clock(g, duration - s.t);
@@ -395,6 +396,14 @@ function drawLane(g, s, p, i, n) {
   ctx.fillRect(NOZ - win.okay, beltTop, win.okay * 2, beltH);
   ctx.fillStyle = '#fff3a630';
   ctx.fillRect(NOZ - win.perfect, beltTop, win.perfect * 2, beltH);
+  // Gold gates use the actual speed-adjusted perfect window.
+  for(const d of [-1,1]){
+    const x=NOZ + d*win.perfect
+    ctx.fillStyle='#fff1a8'
+    ctx.fillRect(x-1.5,beltTop-2,3,beltH+4)
+    ctx.fillRect(x-3,beltTop+1,6,5)
+    ctx.fillRect(x-3,beltTop+beltH-6,6,5)
+  }
   // Splats ride along with the belt.
   for (const sp of s.splats) {
     if (sp.lane !== i) continue;
@@ -446,7 +455,7 @@ function drawLane(g, s, p, i, n) {
   const feet = geo.y0 + geo.pitch - 2, scale = clamp(geo.pitch / 96, 0.8, 1.5) / Math.max(ch.size, 0.88);
   oval(ctx, 70, feet, 30 * scale, 6 * scale, '#00000050');
   g.character(70, feet, p.character, p.team, {
-    scale, pose: p.oops > 0 ? 'hit' : p.squirt > 0 ? 'throw' : p.happy > 0 && p.combo >= 10 ? 'cheer' : 'idle',
+    scale, progress: 1 - p.squirt / 0.16, pose: p.oops > 0 ? 'hit' : p.squirt > 0 ? 'throw' : p.happy > 0 && p.combo >= 10 ? 'cheer' : 'idle',
   });
 }
 
@@ -492,33 +501,4 @@ function drawBottles(g, s, p, i, n) {
     }
   }
   if (jammed) g.text('wipe!', NOZ + 44 * k, beltTop - 8 * k, { size: 14 * Math.min(k, 1.2), color: '#ffe0b0', stroke: '#3a1a12', strokeWidth: 4 });
-}
-
-let standCache = null;
-function drawFallbackStand(g) {
-  const { ctx } = g;
-  if (!standCache && typeof document !== 'undefined') {
-    const c = document.createElement('canvas');
-    c.width = 1280;
-    c.height = 720;
-    const x = c.getContext('2d');
-    x.fillStyle = '#1f4a33';
-    x.fillRect(0, 0, 1280, 720);
-    const steel = x.createLinearGradient(0, 240, 0, 512);
-    steel.addColorStop(0, '#8d949c');
-    steel.addColorStop(1, '#6c737b');
-    x.fillStyle = steel;
-    x.fillRect(130, 240, 1020, 272);
-    x.fillStyle = '#6b3a1c';
-    x.fillRect(0, 160, 1280, 24);
-    const wood = x.createLinearGradient(0, 512, 0, 720);
-    wood.addColorStop(0, '#a45a26');
-    wood.addColorStop(1, '#6b3213');
-    x.fillStyle = wood;
-    x.fillRect(0, 512, 1280, 208);
-    x.fillStyle = '#00000022';
-    for (let y = 540; y < 720; y += 28) x.fillRect(0, y, 1280, 2);
-    standCache = c;
-  }
-  if (standCache) ctx.drawImage(standCache, 0, 0);
 }

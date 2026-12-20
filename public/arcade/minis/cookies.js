@@ -194,7 +194,8 @@ export default {
       const ch = character(p.character), team = teams[p.team];
       g.box(left + 8, 152, laneW - 16, 394, 18, i % 2 ? '#142e31a6' : '#244638a6', '#e8d1a758', 2);
       g.box(left + 17, 164, laneW - 34, 39, 12, '#13282a', team.light, 2);
-      g.text(ch.name, left + 30, 184, { color: '#fff6dc', align: 'left', size: 19 });
+      g.badge(p.character, team, left + 20, 167, 33);
+      g.text(ch.name, left + 62, 184, { maxWidth: laneW - 126, color: '#fff6dc', align: 'left', size: 19 });
       g.text(String(p.score), left + laneW - 30, 184, { color: '#ffe2a0', align: 'right', size: 24 });
       ctx.fillStyle = '#fff1be30';
       ctx.fillRect(left + 17, CATCH_Y, laneW - 34, 2);

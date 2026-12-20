@@ -1,4 +1,5 @@
 import { rankPlayers } from './session.js';
+import { backdrop, box, cut, glow, noise, ramp, reducedMotion } from './fairground.js';
 import { character, clock, oval, circle } from './graphics.js';
 
 // Glove Riot: a sumo brawl on a snow ring. Floor space is a circle; the screen squashes it into the ring ellipse.
@@ -452,7 +453,7 @@ export default {
 
   draw(g, s, dt) {
     const { ctx } = g, R = ringR(s.t);
-    drawArena(g);
+    drawArena(g,s.t);
     if (R < R0 - 0.5) {
       // Slush outside the shrinking ring.
       ctx.save();
@@ -498,7 +499,10 @@ export default {
       nameTag(g, p, x, y - 84, 'heckling!');
     });
     const order = s.players.filter((p) => p.state !== 'out').sort((a, b) => a.v - b.v);
-    for (const p of order) drawFighter(g, s, p);
+    const labels=[];
+    for (const p of order) drawFighter(g, s, p, labels);
+    // Keep close fighters identifiable even when they share a horizontal lane.
+    for(const label of labels)nameTag(g,label.p,label.x,label.y,null);
     for (const b of s.balls) {
       circle(ctx, b.x, b.y, 9, '#ffffff');
       circle(ctx, b.x - 3, b.y - 3, 3, '#e8f6ff');
@@ -508,18 +512,124 @@ export default {
   },
 };
 
-function drawArena(g) {
-  const {ctx}=g;
-  g.background('mg_boxing_bg', '#261e46');
-  oval(ctx, CX, CY + 14, R0 + 40, (R0 + 40) * K, '#8d9bd0');
-  const floor = ctx.createRadialGradient(CX, CY - 40, 40, CX, CY, R0);
-  floor.addColorStop(0, '#ffffff');
-  floor.addColorStop(1, '#dfe6fb');
-  ctx.fillStyle = floor;
-  ctx.beginPath();
-  ctx.ellipse(CX, CY, R0, R0 * K, 0, 0, TAU);
-  ctx.fill();
-  drawRope(ctx, R0, 0);
+function arenaDeck(c) {
+  // Two banks of spectators behind the apron. Their edge light mirrors
+  // the warm and cool sides of the televised bout.
+  c.fillStyle=ramp(c,0,720,'#030417','#1d1438','#080a22','#06071a');
+  c.fillRect(0,0,1280,720);
+  for(const side of [-1,1]){
+    c.save();c.translate(CX,0);c.scale(side,1);
+    const color=side<0?'#32c3ff':'#ff4a6e';
+    glow(c,463,218,450,color+'55');
+    for(let row=0;row<9;row++){
+      const y=115+row*49;
+      c.fillStyle='#080c2297';c.fillRect(0,y+9,640,19);
+      c.fillStyle=color+'78';c.fillRect(0,y+22,640,2);
+      for(let i=0;i<21;i++){
+        const n=i+row*21+side*87;
+        const x=i*32+(row%2?14:0);
+        const h=y-noise(n)*27;
+        const shirt=noise(n+417)>.74?color+'54':'#0d0d28';
+        box(c,x-15,h+11,30,y+13-h,10,shirt);
+        circle(c,x,h+2,10,color+'5a');circle(c,x+2,h+4,10,'#101029');
+        if(noise(n+139)>.63){
+          cut(c,'#0b0b26',x-10,h+21,x-19,h-12,x-15,h-14,x-5,h+11);
+          circle(c,x-17,h-13,4,'#0c0a24');
+        }
+        if(noise(n+17)>.89){
+          glow(c,x+10,h+15,16,color+'b0');
+          box(c,x+9,h+13,4,6,1,'#ffffed');
+        }
+      }
+    }
+    c.fillStyle=ramp(c,532,133,'#343261','#161632','#080818');
+    c.fillRect(0,532,640,132);
+    for(let j=0;j<3;j++){
+      box(c,7,535+j*20,630,4,1,color+'a6');
+    }
+    for(let i=0;i<10;i++){
+      const x=i*69;
+      cut(c,'#090c21',x,578,x+2,578,x*1.6,699,x*1.6-5,699);
+    }
+    glow(c,366,586,198,color+'45');
+    // Truss-mounted lights and reflected streaks across the apron.
+    c.translate(412,62);
+    c.rotate(-.17);
+    cut(c,ramp(c,0,400,color+'52',color+'00'),-120,5,120,5,-30,402,-532,402);
+    box(c,-132,-27,264,75,10,'#070918');
+    box(c,-127,-22,254,65,8,color+'70');
+    for(let i=-3;i<=3;i++)for(const y of [-7,24]){
+      const x=i*36;
+      circle(c,x,y,15,'#0b102c');
+      glow(c,x,y,52,color+'a0');
+      circle(c,x,y,11,'#fffaf3');
+    }
+    c.restore();
+  }
+  for(let i=0;i<90;i++){
+    const a=TAU*i/90,x=CX+Math.cos(a)*317,y=CY+Math.sin(a)*219;
+    box(c,x-10,y+26,20,29,2,'#151329');
+    box(c,x-4,y+28,4,25,1,i%5?'#36365c':'#ffca78');
+  }
+  for(const [dy,r,color] of [[23,36,'#080b1e'],[14,35,'#4c63bf'],[12,33,'#161337'],[4,30,'#e7c270'],[0,28,'#153052']]){
+    oval(c,CX,CY+dy,R0+r,(R0+r)*K,color);
+  }
+  c.save();c.translate(CX,CY);c.scale(1,K);
+  for(let i=0;i<72;i++){
+    const a=TAU*i/72,x=Math.cos(a)*(R0+16),y=Math.sin(a)*(R0+16);
+    const color=i%6<3?'#ffd486':'#7be3ff';
+    glow(c,x,y,18,color+'ac');circle(c,x,y,5,'#fffaee');
+  }
+  const floor=c.createRadialGradient(0,-28,55,0,0,R0);
+  floor.addColorStop(0,'#b8e4f3');
+  floor.addColorStop(.61,'#74afd8');
+  floor.addColorStop(1,'#385793');
+  circle(c,0,0,R0,floor);
+  c.clip();
+  for(let j=0;j<24;j++){
+    c.rotate(TAU/24);
+    cut(c,'#c3f2ff20',0,0,300,0,300,40);
+  }
+  for(let i=0;i<1800;i++){
+    const x=noise(i)*590-295,y=noise(i+419)*590-295;
+    cut(c,'#ffffff21',x,y,x+8,y+13,x+2,y+5);
+  }
+  glow(c,255,50,300,'#ff6c9a66');glow(c,-255,-50,293,'#00f7ff66');
+  for(const r of [148,155,R0-29,R0-23]){
+    c.beginPath();c.arc(0,0,r,0,TAU);
+    c.lineWidth=r===155?5:2;c.strokeStyle='#e4fbff83';c.stroke();
+  }
+  c.rotate(-.13);
+  circle(c,0,0,144,'#2d46813d');
+  c.font='italic 51px Anton, sans-serif';c.textAlign='center';
+  c.fillStyle='#172e6685';c.fillText('GLOVE RIOT',0,21);
+  c.font='26px sans-serif';
+  for(const sign of [-1,1])c.fillText('★  ★  ★',0,sign*70+8);
+  c.restore();
+  drawRope(c,R0,0);
+}
+
+function drawArena(g,t){
+  const c=g.ctx;
+  backdrop(c,arenaDeck);
+  if(reducedMotion?.matches)return;
+  // Photographers in the stands and chase bulbs at the outside edge.
+  for(let i=0;i<8;i++){
+    const phase=t*.6+i/8, n=Math.floor(phase)*13+i;
+    const x=28+noise(n)*261+(i%2?957:0),y=130+noise(n+39)*337;
+    const flash=Math.max(0,1-(phase%1)*9);
+    if(flash>0){
+      c.save();c.globalAlpha=flash;
+      glow(c,x,y,55,'#bcf5ff');
+      cut(c,'#ffffff',x-31,y,x-3,y-3,x,y-22,x+3,y-3,x+31,y,x+3,y+3,x,y+22,x-3,y+3);
+      c.restore();
+    }
+  }
+  for(let j=0;j<6;j++){
+    const a=TAU*(Math.floor(t*21)/72+j/6);
+    const x=CX+Math.cos(a)*(R0+16),y=CY+Math.sin(a)*(R0+16)*K;
+    glow(c,x,y,31,'#fff5b3be');
+  }
 }
 
 function drawRope(ctx, R, t) {
@@ -560,9 +670,11 @@ function drawMitten(g, x, y, angle, scale, team, glow = 0) {
   if (art) ctx.drawImage(art, -w / 2, -h / 2, w, h);
   else {
     g.box(-w / 2, -h * 0.32, w * 0.3, h * 0.64, 6 * scale, '#f4e6c8', '#c9b48c', 1.5);
-    g.box(-w * 0.24, -h / 2, w * 0.72, h * 0.95, 16 * scale, '#d8323e', '#8f1d27', 2);
-    circle(ctx, w * 0.05, h * 0.3, h * 0.2, '#d8323e');
-    circle(ctx, w * 0.05, -h * 0.18, h * 0.14, '#ff6d76');
+    const leather=ramp(ctx,-h/2,h,'#ffb48b','#ff4b39','#ca2132','#71132e');
+    g.box(-w * 0.24, -h / 2, w * 0.72, h * 0.95, 16 * scale, leather, '#67122b', 2);
+    circle(ctx, w*.05, h*.3, h*.21, '#7a182b');
+    circle(ctx, w*.05, h*.27, h*.18, '#ec3242');
+    oval(ctx, w*.13, -h*.27, w*.12, h*.055, '#ffcfac');
   }
   // Team wristband on the cuff.
   ctx.fillStyle = team.color;
@@ -572,7 +684,7 @@ function drawMitten(g, x, y, angle, scale, team, glow = 0) {
   ctx.restore();
 }
 
-function drawFighter(g, s, p) {
+function drawFighter(g, s, p, labels) {
   const { ctx } = g, team = g.teams[p.team];
   let x = sx(p.u), y = sy(p.v), alpha = 1, scale = 1.2, tilt = 0;
   if (p.state === 'drop') y -= 340 * (1 - p.stateT / 0.55) ** 2;
@@ -585,7 +697,7 @@ function drawFighter(g, s, p) {
   }
   const fx = Math.cos(p.face), fy = Math.sin(p.face) * K, flip = fx < 0;
   const wob = p.wobble > 60 ? Math.sin(s.t * 10) * Math.min(0.12, p.wobble / 900) : 0;
-  const pose = p.state === 'fall' || p.stun > 0.05 ? 'hit' : p.jabT > 0 || p.lunge > 0 ? 'throw' : p.moving ? (Math.floor(s.t * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
+  const pose = p.state === 'fall' || p.stun > 0.05 ? 'hit' : p.blocking ? 'block' : p.jabT > 0 || p.lunge > 0 || p.wind > 0 ? 'punch' : p.moving ? 'run' : 'idle';
   ctx.globalAlpha = alpha;
   if (p.flash > 0) {
     ctx.globalAlpha = alpha * 0.5;
@@ -593,27 +705,47 @@ function drawFighter(g, s, p) {
     ctx.globalAlpha = alpha;
   }
   const behind = fy < -0.3;
-  const hand = y - 40 * scale;
-  const reach = p.jabT > 0 ? Math.sin((1 - p.jabT / 0.17) * Math.PI) * 38 : p.lunge > 0 ? 44 : 0;
-  const mittens = () => {
-    if (p.state === 'fall') return;
+  const progress = p.wind > 0 ? .11 : 1 - Math.max(p.jabT / .17, p.lunge / .16);
+  const hand = y - 57 * scale;
+  // Only project the power glove during a strike. An extra pair drawn
+  // constantly on top of the painted hands used to float outside the guard.
+  const power = () => {
+    if (p.state !== 'fight' || pose === 'hit') return;
     if (p.blocking) {
-      drawMitten(g, x + fx * 18 - 12, hand - 14, p.face, 1.1, team);
-      drawMitten(g, x + fx * 18 + 12, hand - 9, p.face, 1.1, team);
+      ctx.save();
+      ctx.translate(x,hand+fy*22);
+      ctx.scale(flip?-1:1,1);
+      ctx.strokeStyle = team.light;
+      ctx.fillStyle=team.color+'65';
+      ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(3,4,34,-1.08,1.08);ctx.fill();ctx.stroke();
+      ctx.restore();
       return;
     }
-    const side = flip ? -1 : 1;
-    // Rear mitten pulls back while winding up.
-    const back = p.wind > 0 ? 18 + p.wind * 10 : 0, shake = p.wind > 0.6 ? Math.sin(s.t * 60) * 2 : 0;
-    drawMitten(g, x - side * 24 - fx * back + shake, hand + 4 - fy * back, p.face, 1.05 + p.wind * 0.3, team, p.wind);
-    drawMitten(g, x + side * 20 + fx * reach, hand - 2 + fy * reach, p.face, p.lunge > 0 ? 1.45 : 1.15, team);
+    if(p.wind>0){
+      glow(ctx,x-fx*25,hand+4,16+p.wind*25,'#ffb932ca');
+      return;
+    }
+    if (pose!=='punch'||progress>.76) return;
+    const thrust=Math.sin(Math.max(0,progress)*Math.PI/.76);
+    const reach=21+(p.lunge>0?48:32)*thrust;
+    const dx=fx*reach,dy=fy*reach;
+    ctx.save();
+    ctx.lineCap='round';
+    ctx.lineWidth=10;ctx.strokeStyle=team.light+'99';
+    ctx.beginPath();ctx.moveTo(x+dx*.42,hand+dy*.42);ctx.lineTo(x+dx,hand+dy);ctx.stroke();
+    drawMitten(g,x+dx,hand+dy,p.face,.58+thrust*(p.lunge>0?.84:.49),team,p.lunge>0?p.lungePower:0);
+    ctx.restore();
   };
-  if (behind) mittens();
-  g.character(x, y, p.character, p.team, { scale, pose, flip, tilt: tilt + wob });
-  if (!behind) mittens();
+  if (behind) power();
+  g.character(x, y, p.character, p.team, { scale, pose, flip, progress, tilt: tilt + wob });
+  if (!behind) power();
   ctx.globalAlpha = 1;
   if (p.state === 'fight' || p.state === 'drop') {
-    nameTag(g, p, x, y - 128, null);
+    let tagY = y - 128;
+    const half = Math.max(32,character(p.character).name.length * 4.75+10);
+    while(labels.some(l=>Math.abs(l.x-x)<half+l.half&&Math.abs(l.y-tagY)<25))tagY-=26;
+    labels.push({p,x,y:tagY,half});
     if (p.wobble > 70) {
       for (let k = 0; k < 3; k++) {
         const a = s.t * 4 + k * TAU / 3;
@@ -636,9 +768,10 @@ function drawHud(g, s) {
   s.players.forEach((p, i) => {
     const x = x0 + i * (w + gap), y = 654, team = teams[p.team], out = p.state === 'out';
     g.box(x, y, w, 54, 14, out ? '#1a2148b0' : '#121a3cf0', team.color, 2.5);
-    g.text(character(p.character).name, x + 14, y + 17, { align: 'left', size: 18, color: out ? '#9aa6c8' : team.light });
+    g.badge(p.character, team, x + 3, y + 3, 48);
+    g.text(character(p.character).name, x + 57, y + 17, { maxWidth: w - 146, align: 'left', size: 18, color: out ? '#9aa6c8' : team.light });
     for (let k = 0; k < LIVES; k++) {
-      g.text('♥', x + 20 + k * 22, y + 39, { size: 20, color: k < p.lives ? '#ff5d73' : '#3b4570' });
+      g.text('♥', x + 65 + k * 22, y + 39, { size: 20, color: k < p.lives ? '#ff5d73' : '#3b4570' });
     }
     if (out) g.text('OUT', x + w - 14, y + 27, { align: 'right', size: 22, color: '#9aa6c8' });
     else {
@@ -646,6 +779,6 @@ function drawHud(g, s) {
       g.text(`${Math.round(p.wobble)}%`, x + w - 14, y + 22, { align: 'right', size: 24, color: hot });
       g.text('wobble', x + w - 14, y + 42, { align: 'right', size: 12, color: '#aab6dd', weight: 'normal' });
     }
-    if (p.kos) g.text(`${p.kos} KO`, x + 98, y + 39, { align: 'left', size: 14, color: '#ffd780' });
+    if (p.kos) g.text(`${p.kos} KO`, x + 134, y + 39, { align: 'left', size: 14, color: '#ffd780' });
   });
 }

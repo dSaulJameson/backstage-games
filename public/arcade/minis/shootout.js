@@ -1,5 +1,5 @@
 import { rankPlayers } from './session.js';
-import { character, oval, circle, portrait } from './graphics.js';
+import { character, oval, circle } from './graphics.js';
 
 // Club Cup: take turns kicking past a snowman goalie who
 // gets sharper every round. Aim with the stick, hold A for power, release to kick.
@@ -253,7 +253,7 @@ export default {
     s.players.forEach((p, i) => {
       const y = 86 + i * (cardH + 10), t = teams[p.team], active = i === kickInfo.i && s.phase !== 'done';
       g.box(16, y, 336, cardH, 16, active ? t.dark : '#1d2a44d8', active ? '#ffd348' : t.light, active ? 4 : 2);
-      portrait(ctx, 48, y + cardH / 2, p.character, t, 22);
+      g.badge(p.character,t,22,y+6,50);
       g.text(character(p.character).name, 80, y + 20, { align: 'left', size: 18, color: '#ffffff' });
       for (let r = 0; r < s.rounds; r++) {
         const px = 88 + r * 30, py = y + 44, res = p.results[r];
@@ -291,10 +291,10 @@ export default {
     const kx = 420 + 150 * (1 - Math.pow(1 - walkIn, 2)), feet = 706;
     const kicked = s.phase === 'fly' || s.phase === 'result';
     oval(ctx, kx, feet, 52, 11, '#33416a55');
-    const kickPose = kicked ? (s.phase === 'fly' || s.phaseT < 0.25 ? 'throw' : scored ? 'cheer' : outcome ? 'hit' : 'idle')
+    const kickPose = kicked ? (s.phase === 'fly' || s.phaseT < 0.25 ? 'kick' : scored ? 'cheer' : outcome ? 'hit' : 'idle')
       : s.phase === 'walk' ? (Math.floor(s.phaseT * 9) % 2 ? 'walk1' : 'walk2') : 'idle';
     g.character(kx, feet, shooter.character, shooter.team, {
-      scale: 1.85 / Math.max(ch.size, 0.88), pose: kickPose,
+      scale: 1.85 / Math.max(ch.size, 0.88), pose: kickPose, progress: s.phase === 'fly' ? 0.25 + 0.4 * s.phaseT / s.shot.T : 0.74,
       bob: scored && s.phaseT > 0.25 ? Math.abs(Math.sin(s.phaseT * 12)) * 10 : s.charging ? Math.sin(s.t * 40) * 1.2 : 0,
     });
     if (!kicked) drawBall(ctx, BALL.x, BALL.y, BALL.r, s.t * 0);
