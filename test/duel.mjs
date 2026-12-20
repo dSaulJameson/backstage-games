@@ -53,7 +53,7 @@ test('Every catalog pick survives a mirror match, executes its signature and car
     stepDuel(s,[SPECIAL,a.kind==='counter'?PUNCH:0])
     assert.equal(a.action,'special',f.id)
     assert.ok(a.impact>0&&a.impact<a.duration&&a.reach>0,f.id)
-    advance(s,32+a.impact)
+    advance(s,a.impact)
     assert.ok(b.hp<250&&a.hp===250,f.id)
     assert.ok(s.events.some(e=>e.type==='hit'&&e.move==='special'&&e.seat===0),f.id)
     assert.equal(a.landed,true,f.id)
@@ -133,7 +133,7 @@ test('Pocket Roundhouse is a low, point-blank launcher that can be stepped out o
     for(const [extra,mask,damage] of [[.09,0,60],[.12,0,0],[.04,JUMP,0],[.04,RIGHT,0],[.04,BLOCK,4]]){
       const s=fight('joe-rogan',opponent,gap+extra)
       stepDuel(s,[SPECIAL,mask])
-      advance(s,32+23,0,mask)
+      advance(s,23,0,mask)
       const [a,b]=s.players
       assert.equal(250-b.hp,damage)
       if(damage===60){
@@ -147,47 +147,42 @@ test('Pocket Roundhouse is a low, point-blank launcher that can be stepped out o
   }
 })
 
-test('Special close-up pauses movement, timer, events and CPU thinking and preserves a quick jump',()=>{
+test('A special callout keeps the clock, movement, attacks and AI live',()=>{
   const s=fight('jay','luis',4)
-  const [a,b]=s.players
-  assert.deepEqual([a.id,b.id],['big-jay-oakerson','luis-j-gomez'])
   stepDuel(s,[SPECIAL])
   assert.deepEqual(s.cinematic,{seat:0,age:0})
   const {clock,age}=s
   stepDuel(s,[0,JUMP])
-  advance(s,31)
-  assert.deepEqual(s.cinematic,{seat:0,age:32})
-  assert.equal(s.clock,clock)
-  assert.equal(s.age,age)
-  assert.equal(a.frame,0)
-  assert.equal(b.y,0)
-  assert.equal(s.events.at(-1).age,0)
-  const copy=JSON.parse(JSON.stringify(s))
-  stepDuel(s)
-  assert.equal(s.cinematic,null)
   assert.equal(s.clock,clock-1)
-  assert.ok(b.y>0)
-  stepDuel(copy)
-  assert.deepEqual(s,copy)
-  copy.cpu=true
-  copy.think=7
-  copy.cinematic={seat:0,age:0}
+  assert.equal(s.age,age+1)
+  assert.equal(s.players[0].frame,1)
+  assert.ok(s.players[1].y>0)
+  assert.equal(s.cinematic.age,1)
+  const copy=JSON.parse(JSON.stringify(s))
+  advance(s,32)
   advance(copy,32)
-  assert.equal(copy.think,7)
+  assert.equal(s.cinematic,null)
+  assert.deepEqual(s,copy)
+  const cpu=fight('jay','luis',4)
+  cpu.cpu=true
+  cpu.think=7
+  stepDuel(cpu,[SPECIAL])
+  stepDuel(cpu)
+  assert.equal(cpu.think,5)
 })
 
 test('Launchers, low rushes, knockback, held counters and actual health transfer differ by comic',()=>{
   const road=fight('dave-smith','luis',5)
   stepDuel(road,[SPECIAL])
-  advance(road,32+road.players[0].impact)
+  advance(road,road.players[0].impact)
   assert.ok(road.players[1].vy>5)
   const dog=fight('dan-soder','luis',5)
   stepDuel(dog,[SPECIAL,JUMP])
-  advance(dog,32+dog.players[0].impact)
+  advance(dog,dog.players[0].impact)
   assert.equal(dog.players[1].hp,250)
   const rush=fight('bert-kreischer','luis',4)
   stepDuel(rush,[SPECIAL])
-  advance(rush,32+rush.players[0].impact)
+  advance(rush,rush.players[0].impact)
   assert.ok(rush.players[0].x>0)
   assert.ok(rush.players[1].vx>=10)
   const counter=fight('tim-butterly','luis')
@@ -197,13 +192,13 @@ test('Launchers, low rushes, knockback, held counters and actual health transfer
   const drain=fight('nate-marshall','luis')
   drain.players[0].hp=245
   stepDuel(drain,[SPECIAL])
-  advance(drain,32+drain.players[0].impact)
+  advance(drain,drain.players[0].impact)
   assert.equal(drain.players[0].hp,250)
   assert.equal(drain.events.at(-1).type,'drain')
   assert.equal(drain.events.at(-1).damage,5)
   const stun=fight('shane-gillis','luis',4)
   stepDuel(stun,[SPECIAL])
-  advance(stun,32+stun.players[0].impact)
+  advance(stun,stun.players[0].impact)
   assert.equal(stun.players[1].stunnedBy,'shane-gillis')
   assert.ok(stun.players[1].duration>=45)
 })
@@ -573,7 +568,7 @@ test('A grab whiffs against distance, jump or hitstun and loses to a jab or time
   advance(stun,GRIP.catch+1,THROW)
   assert.equal(stun.players[1].action,'hit')
   const reverse=fight('jay','tim-butterly')
-  advance(reverse,GRIP.catch+1+32,THROW,SPECIAL)
+  advance(reverse,GRIP.catch+1,THROW,SPECIAL)
   assert.ok(reverse.events.some(e=>e.type==='reverse'))
   assert.equal(reverse.players[0].action,'hit')
   assert.equal(reverse.players[1].hp,250)

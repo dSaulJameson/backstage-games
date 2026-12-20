@@ -79,9 +79,20 @@ try{
   for(const id of ['big-jay-oakerson','versus','luis-j-gomez']){
     assert(await p.evaluate(id=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/announcer/'+id+'.mp3')),id))
   }
+  // Check mid-cast, even when a slow renderer only presents a few frames.
+  await p.evaluate(()=>{
+    const cue=document.querySelector('#signature')
+    const observer=new MutationObserver(()=>{
+      if(cue.hidden)return
+      window.specialHud=[...document.querySelectorAll('#hud,#bottom')].map(el=>getComputedStyle(el).opacity)
+      observer.disconnect()
+    })
+    observer.observe(cue,{attributes:true})
+  })
   await p.keyboard.press('b')
   await lifeBelowFull(p,1)
-  await p.waitForFunction(()=>!document.querySelector('#shout').textContent)
+  assert.deepEqual(await p.evaluate(()=>window.specialHud),['1','1'])
+  await p.waitForSelector('#signature',{state:'hidden'})
   await p.waitForTimeout(700)
   await p.keyboard.press('h')
   await lifeBelowFull(p,0)

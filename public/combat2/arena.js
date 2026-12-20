@@ -152,7 +152,7 @@ export async function setupArena(canvas){
   dust.setAttribute('position',new T.Float32BufferAttribute(motes.flat(),3))
   const specks=new T.Points(dust,new T.PointsMaterial({color:0xffc888,opacity:.54,transparent:true,depthWrite:false,size:.041}))
   scene.add(specks)
-  let cx=0, cy=1.56, height=4.8, last=0, w=0, h=0, orbit=0, cut=false
+  let cx=0, cy=1.56, height=4.8, last=0, w=0, h=0, orbit=0
   function draw(state,time){
     const width=canvas.clientWidth, view=canvas.clientHeight
     if(!width||!view)return
@@ -231,27 +231,16 @@ export async function setupArena(canvas){
       framing-=.21*load
       focus+=superMove.dir*.09*load
     }
-    const star=motion&&state.cinematic&&state.players[state.cinematic.seat]
-    road.visible=!star
-    const beat=star?state.cinematic.age/32:0
-    if(star){
-      // A cut to the performer's side of the street leaves space for the title.
-      framing=2.52-.37*beat
-      focus=star.x+star.dir*Math.min(1.15,framing*camera.aspect*.22)
-      if(tiny(star)){framing=1.12-.14*beat;focus=star.x+star.dir*Math.min(.46,framing*camera.aspect*.24)}
-    }
-    // Isolate the performer in the cut-in. A nearby rival would otherwise
-    // cover their face. Cut straight back to the full stage on the release.
+    // Only the opening introductions get a solo camera.
     rigs.forEach((rig,i)=>{
       const solo=motion&&state.phase==='intro'&&state.round===1&&state.age<120
-      const onCamera=(!star||star.seat===i)&&(!solo||i===(state.age<64?0:1))
+      const onCamera=(!solo||i===(state.age<64?0:1))
       rig.root.visible=onCamera&&rig.root.visible
       // Jay's idle chain and wallet are already inked into his outfit.
       if(rig.walletProps)rig.walletProps.visible=rig.root.visible&&(!rig.painted||state.players[i].action==='special')
       shadows[i].visible=onCamera&&!(rig.paired&&state.players[i].action==='thrown')
     })
-    const jumpCut=star||cut||state.phase==='intro'&&(state.age<6||state.age>=64&&state.age<69)
-    cut=!!star
+    const jumpCut=state.phase==='intro'&&(state.age<6||state.age>=64&&state.age<69)
     const follow=jumpCut?1:1-Math.exp(-dt*11)
     cx+=(focus-cx)*follow
     height+=(framing-height)*(framing>height?Math.max(follow,.45):follow)
@@ -260,23 +249,21 @@ export async function setupArena(canvas){
       height=Math.max(height,6.2)
       cy=Math.max(cy,2.37)
     }
-    if(star)cy=(tiny(star)?.58:1.83)+star.y
     const shake=motion?force*(contact?.025:.052):0
     const heavy=hit?.move==='special'||hit?.move==='throw'||hit?.type==='ko'
     const frame=height*(hit?.type==='burst'&&motion?1+.115*force:motion?1-(heavy?.112:.035)*force-.048*charge:1)
     camera.fov=2*Math.atan(frame/26)*180/PI
     const arc=grapple?grapple.dir*spin*(2.3-5.1*grapple.progress):charge*(superMove?.dir||0)*1.23
     orbit=motion?orbit+(arc-orbit)*follow:0
-    const track=star?star.dir*(2.1-1.79*beat):orbit+(whip?superMove.dir*charge*.89:0)
-    camera.position.set(cx+shake*Math.sin(time*136)+track,cy+(star?-.62:1.65-spin*1.08-(whip?1.04*charge:0))+shake*Math.cos(time*112),13)
+    const track=orbit+(whip?superMove.dir*charge*.89:0)
+    camera.position.set(cx+shake*Math.sin(time*136)+track,cy+(1.65-spin*1.08-(whip?1.04*charge:0))+shake*Math.cos(time*112),13)
     camera.lookAt(cx,cy,0)
     if(motion&&heavy)camera.rotateZ(force*.021*(hit.dir||1))
-    if(star)camera.rotateZ(.044*star.dir*(1-beat))
     if(grapple)camera.rotateZ(.038*spin*grapple.dir)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    uniforms.curb.value=star?.22:clamp(.5+.5*point.set(cx,0,-3.63).project(camera).y,.14,.39)
-    uniforms.roar.value=streetView(state,time,motion,star,frame,cx,distance,rigs)
+    uniforms.curb.value=clamp(.5+.5*point.set(cx,0,-3.63).project(camera).y,.14,.39)
+    uniforms.roar.value=streetView(state,time,motion,false,frame,cx,distance,rigs)
     if(hit){
       point.set(hit.x,hit.y,0).project(camera)
       uniforms.strike.value.set(.5+.5*point.x,.5+.5*point.y)
@@ -287,10 +274,10 @@ export async function setupArena(canvas){
     const sweep=motion?clamp(2.5-2.2*Math.abs(traffic-.69),0,1):0
     uniforms.traffic.value=traffic
     uniforms.sweep.value=sweep
-    uniforms.night.value=star?1.17:charge*(whip?.87:.64)+spin*.42
+    uniforms.night.value=charge*(whip?.87:.64)+spin*.42
     uniforms.crash.value=!contact&&motion&&(heavy||hit?.type==='burst')?force:0
     uniforms.flash.value=motion?force*(heavy?.86:.45):0
-    key.intensity=star?1.36:1.86
+    key.intensity=1.86
     blue.intensity=3+1.46*sweep+charge*2
     red.intensity=3+charge*2+force
     uniforms.clock.value=motion?time:0
@@ -311,7 +298,7 @@ export async function setupArena(canvas){
       motes.forEach(([x,y,z],i)=>v.setXYZ(i,x+.27*Math.sin(time*.6+i),(y+time*(.15+.02*(i%7)))%6,z))
       v.needsUpdate=true
     }
-    const reflect=!!rigs.length&&!star&&camera.aspect>1.1
+    const reflect=!!rigs.length&&camera.aspect>1.1
     uniforms.mirrorGain.value=reflect?1:0
     if(reflect){
       mirror.copy(camera);mirror.layers.set(1)

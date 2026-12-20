@@ -679,7 +679,7 @@ function makeSeat(scene,fx){
       draw(p,q,rig,t,events)
       return
     }
-    props.visible=p.action==='special'&&(!cinematic||custom||id==='joe-rogan')
+    props.visible=p.action==='special'
     if(!props.visible)return
     if(id==='joe-rogan')return draw(p,rig,cinematic)
     const d=p.dir
@@ -693,7 +693,7 @@ function makeSeat(scene,fx){
     const height=1.55+(linedUp?(q.y+p.y)/2:p.y)
     rig.hand.getWorldPosition(grip)
     if(custom){
-      // Maintain the wind-up pose between the close-up and the live swing.
+      // Bring the prop in with the wind-up.
       draw(p,Math.max(u,.064*charge),grip,end,height,t)
       return
     }
@@ -704,8 +704,6 @@ function makeSeat(scene,fx){
     const after=events.findLast(e=>e.seat===p.seat&&e.move==='special'&&e.type==='hit')
     const X=after?.x??(p.x+d*end),Y=after?.y??height
     const gx=grip.x,gy=grip.y
-    // During the close-up, hold the prop in the space between the fighter's
-    // face and the title, then let the wrist take over through the release.
     const posed=1-ramp(.07,.41,wind)
     const startX=gx+d*(.327-.17*posed),startY=gy+.159-.36*posed
     const x=mix(startX,X,f),y=mix(startY,Y,f)

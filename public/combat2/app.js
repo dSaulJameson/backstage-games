@@ -406,8 +406,6 @@ async function begin(next,player){
   seat=player
   state=next
   if(state.phase==='intro')announce(next.players)
-  const panel=$('signature').querySelector('aside')
-  panel.replaceChildren(...next.players.map(p=>artFor(cast.get(p.id),panel,true)))
   const ink=$('rivalInk')
   ink.replaceChildren(...next.players.map(p=>artFor(cast.get(p.id),ink,true)))
   const spans=$$('#bill span')
@@ -501,15 +499,11 @@ function render(){
   if(scene){
     const p=s.players[scene.seat]
     panel.dataset.seat=scene.seat
-    panel.dataset.direction=p.dir>0?'right':'left'
     panel.dataset.kind=p.kind
     panel.style.setProperty('--u',scene.age/32)
     txt(panel.querySelector('small'),names[p.id])
     txt(panel.querySelector('strong'),moves[p.id])
   }
-  const cast=!scene&&s.players.find(p=>p.action==='special'&&p.progress<.68)
-  txt($('shout'),cast?moves[cast.id]:'')
-  $('shout').dataset.id=cast?.id||''
   let banner=''
   const bill=$('bill')
   bill.hidden=s.phase!=='intro'||s.round!==1||s.age>=146

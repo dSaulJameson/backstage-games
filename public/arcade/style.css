@@ -97,6 +97,9 @@ aside{align-self:start}aside h2{margin-bottom:18px}
 #notice{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--gold);color:var(--ink);padding:10px 20px;z-index:10;border-radius:7px}
 dialog{width:min(900px,94vw);color:inherit;max-height:90dvh}
 dialog::backdrop{background:#080514de}
+#padSetup{width:min(420px,94vw);border-top:4px solid var(--gold)}
+#padPrompt{color:var(--gold);font-size:24px}
+#padConfigure{margin-top:12px}
 #search{width:100%;margin:18px 0}
 #faces{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:9px}
 #faces button{padding:0 0 8px;overflow:hidden;font-size:18px}

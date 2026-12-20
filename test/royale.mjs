@@ -7,6 +7,7 @@ import {CPU,Session} from '../public/arcade/session.js'
 import {arcadeTrack} from '../public/arcade/soundtrack.js'
 import {cityMap,clubs,courses,inside,radius,ray,walk} from '../public/arcade/royale/map.js'
 import {isLook,lookWord,stickWord,THROW} from '../public/arcade/royale/look.js'
+import {firstPersonPad,learn} from '../public/arcade/royale/controller.js'
 import {guns,grenadeFuse,grenadeRefill} from '../public/arcade/royale/simulation.js'
 import {hud} from '../public/arcade/royale/view.js'
 import {reaction,hinge,landingTick} from '../public/arcade/royale/reaction.js'
@@ -358,6 +359,33 @@ test('first person turns independently of the trigger and strafes relative to th
   assert.ok(p.x<200)
   assert.equal(p.ammo,12)
   assert.ok(!isLook(right|CPU)&&!isLook(2**30)&&!isLook(-1))
+})
+
+test('controller drift stays neutral and neither stick pulls the triggers',()=>{
+  const pad={mapping:'standard',axes:[0,-1,.09,-.1],buttons:Array.from({length:16},()=>({value:0,pressed:false}))}
+  const rest=firstPersonPad(pad)
+  assert.ok(!rest.rx&&!rest.ry&&!rest.fire&&!rest.pulse)
+  pad.axes=[-1,0,1,1]
+  const turn=firstPersonPad(pad)
+  assert.equal(turn.x,-1)
+  assert.ok(turn.rx>0&&turn.ry>0&&!turn.fire&&!turn.pulse)
+  pad.buttons[7].value=.55
+  assert.ok(firstPersonPad(pad).fire&&!firstPersonPad(pad).pulse)
+  pad.buttons[7].value=0
+  pad.buttons[6].pressed=true
+  assert.ok(firstPersonPad(pad).pulse&&!firstPersonPad(pad).fire)
+})
+
+test('generic USB calibration recognizes opposite halves of a shared trigger axis',()=>{
+  const rest=[0,0,0,0,0],pad={axes:[...rest],buttons:[]},bindings=[]
+  for(const [axis,sign] of [[1,-1],[0,1],[3,1],[4,-1],[2,1],[2,-1]]){
+    pad.axes[axis]=sign
+    const b=learn(pad,rest,bindings)
+    assert.deepEqual(b,{axis,sign,rest:0})
+    bindings.push(b)
+    assert.equal(learn(pad,rest,bindings),undefined)
+    pad.axes[axis]=0
+  }
 })
 
 test('mobile thumbstick scales movement independently of yaw and action buttons',()=>{

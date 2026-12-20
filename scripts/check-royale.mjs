@@ -17,6 +17,8 @@ let browser
 async function open(phone=false){
   const page=await browser.newPage(phone?{isMobile:true,hasTouch:true,viewport:{width:390,height:844}}:{viewport:{width:1320,height:890}})
   const peer={page,frames:[]}
+  // Keep hardware attached to the test machine out of simulated plug/unplug.
+  await page.addInitScript(()=>Object.defineProperty(Navigator.prototype,'getGamepads',{configurable:true,value:()=>[]}))
   page.setDefaultTimeout(24000)
   page.on('pageerror',e=>errors.push(e.stack))
   page.on('response',r=>{if(!r.ok())errors.push(r.status()+' '+r.url())})
@@ -62,12 +64,45 @@ async function frame(peer,from,seat,match,label){
 const aimed=m=>isLook(m)&&(m&127)===16&&!(m&(1<<28))
 const assisted=m=>isLook(m)&&(m&127)===16&&!!(m&(1<<28))
 const released=m=>isLook(m)&&(m&127)===0
+async function rawPad(page){
+  await page.evaluate(()=>{
+    const pad={mapping:'',id:'USB arcade test',axes:[0,0,-1,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0}))}
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[pad]})
+    window.dispatchEvent(new Event('gamepadconnected'))
+  })
+}
+async function calibrate(page){
+  await rawPad(page)
+  await page.click('#padConfigure')
+  await page.click('#padStart')
+  // Reordered sticks, inverted pitch, an axis trigger and a digital trigger
+  // on what a standard controller would call D-pad up.
+  for(const [index,target] of [[1,1],[0,1],[5,1],[3,-1],[2,1],[12,true]]){
+    await page.waitForFunction(()=>/Push|Squeeze/.test(document.querySelector('#padPrompt').textContent))
+    await page.evaluate(([i,v])=>{
+      const p=navigator.getGamepads()[0]
+      if(v===true)p.buttons[i].pressed=true
+      else p.axes[i]=v
+    },[index,target])
+    await page.waitForFunction(()=>document.querySelector('#padPrompt').textContent==='Release the control')
+    await page.evaluate(()=>{
+      const p=navigator.getGamepads()[0]
+      p.axes=[0,0,-1,0,0,0];p.buttons[12].pressed=false
+    })
+  }
+  await page.waitForSelector('#padSetup',{state:'hidden'})
+  await page.goto(base+'?game=royale')
+  await page.waitForSelector('#setup[data-gameplay=royale]')
+  await rawPad(page)
+  assert.match(await page.innerText('#padConfigure'),/Remap/)
+}
 try{
   browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']})
   const host=await open(),p=host.page
   await p.click('[data-game=royale]')
   await p.waitForSelector('#setup[data-gameplay=royale]')
   const modes=await p.locator('#course option').evaluateAll(nodes=>nodes.map(n=>[n.value,n.textContent]))
+  await calibrate(p)
   assert.deepEqual(modes.map(([key])=>key),['city','pairs','strip','metro','metroPairs','stripPairs'])
   for(const [key,label] of modes)assert.match(label,/pairs/i.test(key)?/duos/i:/solo/i)
   await p.selectOption('#course','strip')
@@ -78,6 +113,15 @@ try{
   assert.equal(host.config.id,'royale')
   assert.equal(host.config.course,'strip')
   assert.equal(host.config.seats.length,1)
+  const rawStart=host.frames.length
+  await p.evaluate(()=>{
+    const p=navigator.getGamepads()[0]
+    p.axes[0]=-1;p.axes[2]=1;p.axes[3]=1;p.axes[5]=1
+    p.buttons[12].pressed=true
+  })
+  const rawFire=await frame(host,rawStart,0,m=>(m&(1<<30))&&(m&127)===92&&((m>>20)&255)>128,'saved USB sticks and both triggers')
+  await p.evaluate(()=>{delete navigator.getGamepads})
+  await frame(host,rawFire+1,0,m=>released(m)&&!(m&(1<<30)),'controller unplugged')
   const start=host.frames.length
   await p.keyboard.down('Space')
   const auto=await frame(host,start,0,assisted,'auto fire')
@@ -89,17 +133,42 @@ try{
   await frame(host,keyboardThrow+1,0,released,'throw release')
   const beforePad=host.frames.length
   await p.evaluate(()=>{
-    const controller={axes:[.42,0,0,0],buttons:[{},{},{},{pressed:false}]}
+    const controller={mapping:'standard',axes:[.42,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))}
     Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[controller]})
   })
   const analog=(m,speed)=>!!(m&(1<<30))&&((m>>8)&3)===speed
   const walk=await frame(host,beforePad,0,m=>analog(m,1),'partial controller tilt')
+  const yaw=m=>(m>>10)&1023,pitch=m=>(m>>20)&255
+  const initial=host.frames[walk][0]
   await p.evaluate(()=>{
     const pad=navigator.getGamepads()[0]
+    pad.axes=[1,0,1,1]
+  })
+  const turn=await frame(host,walk+1,0,m=>analog(m,3)&&(m&127)===0&&yaw(m)!==yaw(initial)&&pitch(m)<pitch(initial),'strafe and look without firing')
+  await p.evaluate(()=>{
+    const pad=navigator.getGamepads()[0]
+    pad.axes=[0,-1,-1,-1]
+    pad.buttons[7].value=.7
+    pad.buttons[6].pressed=true
+  })
+  const triggers=await frame(host,turn+1,0,m=>analog(m,3)&&(m&127)===92,'standard RT fire and LT pulse while moving and looking')
+  await p.evaluate(()=>{
+    const pad=navigator.getGamepads()[0]
+    pad.axes.fill(0);pad.buttons[7].value=0;pad.buttons[6].pressed=false
+  })
+  const neutral=await frame(host,triggers+1,0,m=>released(m)&&!(m&(1<<30)),'trigger release')
+  await p.evaluate(()=>{
+    const pad=navigator.getGamepads()[0]
+    for(const i of [0,1,2])pad.buttons[i].pressed=true
+  })
+  const faces=await frame(host,neutral+1,0,m=>isLook(m)&&(m&127)===112,'face button fire, dash and pulse')
+  await p.evaluate(()=>{
+    const pad=navigator.getGamepads()[0]
+    for(const i of [0,1,2])pad.buttons[i].pressed=false
     pad.axes[0]=1
     pad.buttons[3].pressed=true
   })
-  const runThrow=await frame(host,walk+1,0,m=>analog(m,3)&&!!(m&THROW),'controller sprint and throw')
+  const runThrow=await frame(host,faces+1,0,m=>analog(m,3)&&!!(m&THROW),'controller sprint and throw')
   await p.evaluate(()=>{delete navigator.getGamepads})
   await frame(host,runThrow+1,0,m=>released(m)&&!(m&(1<<30)),'controller neutral')
   await p.click('#exit')
@@ -203,7 +272,7 @@ try{
   await p.click('#exit')
   await p.waitForSelector('#library')
   assert.deepEqual(errors,[])
-  console.log('Royale OK: quick solo, private duos, synced pointer drag, tap, twin sticks in both orientations, auto fire, gamepad tilt, keyboard, gamepad and touch throws, CPU handover and exits')
+  console.log('Royale OK: standard and calibrated USB sticks, triggers, saved mappings, face buttons, quick solo, duos, mouse, touch, keyboard, CPU handover and exits')
 }finally{
   await browser?.close()
   for(const client of sockets.clients)client.terminate()

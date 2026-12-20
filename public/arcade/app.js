@@ -7,7 +7,8 @@ import {catalog} from './catalog.js'
 import {Session,supports} from './session.js'
 import {graphics,draw,still,preload,preloadFaces,preloadPoses,previewCast,previewRoyale,previewFighters,audioToggle,music,playEvents} from './presentation.js'
 import {backdrops} from './minis/graphics.js'
-import {controls,directionLabel,actionLabel,actionText} from './input.js'
+import {controls,directionLabel,actionLabel,actionText,usingPad} from './input.js'
+import {connectedPad,layout,setupPad} from './royale/controller.js'
 import {keyboard,keyLabel} from '../keyboard.js'
 import {pending} from './home.js'
 import {features,label} from './covers.js'
@@ -88,6 +89,7 @@ function notify(text){
 }
 let finishReplay
 function screen(name){
+  if(name==='library'&&$('padSetup').open)$('padSetup').close()
   $('finishControls').hidden=true
   finishReplay=name==='play'&&run?.game.id==='wrestling'?new FinishReplay():null
   if(name==='library'||game?.id!=='wrestling')releaseRing()
@@ -190,12 +192,27 @@ function library(){
     button.onclick=()=>configure(item)
   }
 }
+function padGuide(item){
+  if(item.id!=='royale')return false
+  const p=connectedPad()
+  return p&&(usingPad()||!run&&layout(p))
+}
 function howTo(item){
+  if(padGuide(item))return [
+    'Left stick moves. Full tilt sprints. Right stick turns and looks up or down.',
+    'RT fires. LT uses a charged Shockwave. The right face button dashes and the top throws a grenade.']
   if(item.id==='royale'&&matchMedia('(pointer: coarse)').matches)return ['Left stick moves. Right stick aims. Push to the edge to fire.','Full tilt sprints. B dashes, C pulses and D throws a grenade. Drag to aim.']
   return item.howTo.map(line=>actionText(line).replace('{throw}',actionLabel('D')))
 }
 const hasStick=id=>['royale','hecklers','wrestling','kart','snowball'].includes(id)
 function guide(item){
+  if(padGuide(item)){
+    return [['Left stick','Run'],['Right stick','Look'],['RT','Fire'],['LT','Shockwave'],['Right','Dash'],['Top','Grenade']].map(([key,action])=>{
+      const label=element('span')
+      label.append(element('kbd',key),' '+action)
+      return label
+    })
+  }
   if(['tour','empire'].includes(item.id)&&matchMedia('(pointer:coarse)').matches)
     return [element('span','Tap a choice or let Auto-pick take this turn.')]
   const [left,right,up,down]=keyboard.arcade.map(keyLabel)
@@ -226,12 +243,25 @@ coursePicker.onchange=()=>{
 $('countLabel').before(courseLabel)
 function updateGuide(){
   if(!game)return
+  const pad=game.id==='royale'&&connectedPad()
+  for(const id of ['padConfigure','padInGame']){
+    $(id).hidden=pad?.mapping!==''
+    if(!$(id).hidden)$(id).textContent=layout(pad)?'Remap controller':'Set up controller sticks and triggers'
+  }
   $('description').replaceChildren(...[game.blurb,...howTo(game)].map(t=>element('span',t+' ')))
   $('instructions').replaceChildren(...guide(game))
   if(run)showGameKeys()
 }
 window.addEventListener('keymapchange',updateGuide)
 window.addEventListener('arcadeinputchange',updateGuide)
+for(const event of ['gamepadconnected','gamepaddisconnected'])window.addEventListener(event,updateGuide)
+async function configurePad(){
+  clearInput()
+  await setupPad()
+  clearInput()
+  updateGuide()
+}
+$('padConfigure').onclick=$('padInGame').onclick=configurePad
 let previewVersion=0,lastShot
 function previewGame(item){
   const version=++previewVersion
@@ -427,7 +457,7 @@ let lastOverlay='',lastDraw=0,lastStaticFrame=null
 function showGameKeys(){
   $('keys').replaceChildren(element('strong','P'+(room.me+1)+' · '+byId.get(room.seats[room.me].character).name),...guide(run.game))
   const {id,controls}=run.game
-  if(id==='royale')$('keys').append(element('span',matchMedia('(pointer:coarse)').matches?'Right stick aims · Push to edge to fire':'Click to aim · Esc releases mouse · Q/E turn'))
+  if(id==='royale'&&!usingPad())$('keys').append(element('span',matchMedia('(pointer:coarse)').matches?'Right stick aims · Push to edge to fire':'Click to aim · Esc releases mouse · Q/E turn'))
   const labels={
     royale:['Fire','Dash','Pulse','Frag'],wrestling:['Strike','Grapple','Ropes'],putt:['Putt'],bike:['Gas'],boxing:['Jab','Block'],beans:['Eat'],
     redlight:['Sprint'],rock:['Left','Center','Right'],shootout:['Kick'],hotdogs:['Mustard','Ketchup'],
@@ -613,7 +643,10 @@ function paint(now){
     overlay()
     boardMenu()
     const frozen=run.game.id==='royale'&&(run.intro||run.done)||run.game.id==='wrestling'&&run.done&&!victoryShot()
-    if(!frozen||lastStaticFrame!==run.state)draw(gfx,run,Math.min(.05,(now-lastDraw)/1000))
+    if(!frozen||lastStaticFrame!==run.state){
+      const state=finishReplay&&!run.done&&!run.intro&&finishReplay.live(now)
+      draw(gfx,state?{state,game:run.game,intro:0,ticks:run.ticks}:run,Math.min(.05,(now-lastDraw)/1000))
+    }
     lastStaticFrame=frozen?run.state:null
   }
   lastDraw=now

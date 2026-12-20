@@ -58,7 +58,7 @@ test('Duel waits for both rematch votes and sends the final score before stoppin
   assert.equal(peer.last.state.players[0].wins,0)
 })
 
-test('Catalog guests pick their own fighter and share a synchronized cinematic through rematch',()=>{
+test('Catalog guests pick their own fighter and share a live special callout through rematch',()=>{
   const roster=JSON.parse(readFileSync(new URL('../roster.json',import.meta.url)))
   const host={bufferedAmount:0},peer={bufferedAmount:0}
   const game=versus(()=> 'ABCDE',(ws,payload)=>{ws.last=structuredClone(payload)},roster)
@@ -75,11 +75,12 @@ test('Catalog guests pick their own fighter and share a synchronized cinematic t
   game.tick()
   assert.deepEqual(host.last,peer.last)
   assert.deepEqual(peer.last.state.cinematic,{seat:1,age:0})
-  for(let i=0;i<33;i++)game.tick()
-  assert.equal(host.last.state.cinematic,null)
-  for(let i=0;i<20;i++)game.tick()
+  for(let i=0;i<21;i++)game.tick() // Impact at 20, plus one tick for the two-tick network cadence.
+  assert.ok(host.last.state.players[1].frame>0)
   assert.equal(host.last.state.players[0].stunnedBy,'shane-gillis')
   assert.deepEqual(peer.last,host.last)
+  for(let i=0;i<14;i++)game.tick()
+  assert.equal(host.last.state.cinematic,null)
   host.duelRoom.state.phase='over'
   game.handle(host,{type:'rematch',first:'luis'})
   game.handle(peer,{type:'rematch'})

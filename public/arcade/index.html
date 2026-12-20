@@ -72,7 +72,8 @@
 <section id="setup" hidden>
 <button id="back">‹ All games</button>
 <div class="columns">
-<article><div id="shot"></div><h1 id="title"></h1><p id="description"></p><div id="instructions"></div></article>
+<article><div id="shot"></div><h1 id="title"></h1><p id="description"></p><div id="instructions"></div>
+<button id="padConfigure" aria-haspopup="dialog" hidden>Set up controller</button></article>
 <aside>
 <h2 id="lineup">Pick your comic</h2>
 <div id="myCard"></div>
@@ -103,10 +104,16 @@
 <div class="keys"><button data-mask="16">A</button><button data-mask="32">B</button><button data-mask="64">C</button><button data-mask="2147483648" hidden>D</button></div>
 </div>
 </div>
-<div class="tools"><div id="keys"></div><button id="full">Fullscreen</button><button id="reset">End game</button></div>
+<div class="tools"><div id="keys"></div><button id="padInGame" aria-haspopup="dialog" hidden>Set up controller</button><button id="full">Fullscreen</button><button id="reset">End game</button></div>
 </section>
 </main>
 <!-- shared dialogs -->
+<dialog id="padSetup" aria-labelledby="padTitle">
+<h2 id="padTitle">Controller setup</h2>
+<p>Left stick moves · Right stick looks<br>RT fires · LT uses Shockwave</p>
+<div aria-live="polite"><strong id="padPrompt"></strong><p id="padStatus"></p></div>
+<form method="dialog"><button id="padStart" class="primary" type="button">Start setup</button> <button>Close</button></form>
+</dialog>
 <dialog id="picker"><div><h2>Choose a comic <small id="matches"></small></h2><button id="close">Close</button></div>
 <input type="search" id="search" aria-label="Search comics" placeholder="Search comics or special moves"><div id="faces"></div><div id="pickDetail"></div></dialog>
 <p id="notice" role="status" hidden></p>

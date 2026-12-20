@@ -1,9 +1,11 @@
 import {lookWord,stickWord,THROW} from './royale/look.js'
+import {connectedPad,firstPersonPad} from './royale/controller.js'
 import {keyboard,keyLabel} from '../keyboard.js'
 
 // Only the local display knows the player's device and saved bindings.
 // Keep action IDs in the simulation and resolve them at paint time.
 let device = globalThis.matchMedia?.('(pointer:coarse)').matches ? 'touch' : 'keyboard'
+export const usingPad=()=>device==='pad'
 export function directionLabel(keys,analog=false){
   return device==='pad'?'Stick':device==='touch'?analog?'Stick':'D-pad':keys
 }
@@ -233,19 +235,21 @@ export function controls(active,send,royale=()=>null){
   function poll(){
     const now=performance.now(),dt=Math.min(.08,(now-previousPoll)/1000)
     previousPoll=now
-    if(active()&&!blurred){
-      const p=navigator.getGamepads&&Array.from(navigator.getGamepads()).find(Boolean)
-      const hit=i=>p?.buttons[i]?.pressed
-      const x=p?.axes[0]||0,y=p?.axes[1]||0
+    if(active()&&!blurred&&!document.hidden&&!document.getElementById('padSetup')?.open){
+      const p=connectedPad()
+      const eye=royale()?.eye
+      const fps=p&&eye?firstPersonPad(p):null
+      const hit=i=>i!==fps?.rtButton&&i!==fps?.ltButton&&p?.buttons[i]?.pressed
+      const x=fps?.x??p?.axes[0]??0,y=fps?.y??p?.axes[1]??0
       const previous=pad
       pad=+(x<-.4||!!hit(14))|((x>.4||hit(15))?2:0)|((y<-.4||hit(12))?4:0)|
         ((y>.4||hit(13))?8:0)|(hit(0)?16:0)|(hit(1)?32:0)|(hit(2)?64:0)
-      const rx=p?.axes[2]||0,ry=p?.axes[3]||0
+      const rx=fps?.rx??p?.axes[2]??0,ry=fps?.ry??p?.axes[3]??0
       const previousStick=stick
-      const aiming=Math.hypot(rx,ry)>(stick?.25:.36)
+      const aiming=eye?!!(rx||ry):Math.hypot(rx,ry)>(stick?.25:.36)
       if(!aiming)waitForNeutral=false
       if(royale()&&hit(3))pad|=THROW
-      if(royale()?.eye){
+      if(eye){
         // Keep the D-pad digital, but let a partial stick walk without sprinting.
         const analog=Math.hypot(x,y)>.19
         padX=analog?x:0;padY=analog?y:0
@@ -253,7 +257,8 @@ export function controls(active,send,royale=()=>null){
         const turn=Number(turning.has('KeyE'))-Number(turning.has('KeyQ'))
         rotate(turn*dt*2.7+look.x*Math.abs(look.x)*dt*3.2,look.y*Math.abs(look.y)*dt*1.9)
         if(aiming&&!waitForNeutral)rotate(rx*dt*3.5,ry*dt*2.4)
-        if(hit(7))pad|=16
+        if(fps?.fire)pad|=16
+        if(fps?.pulse)pad|=64
         stick=aiming&&!waitForNeutral?1:0
       }else stick=aiming&&!waitForNeutral&&royale()?.aimOrigin?aimedShot(rx,ry):0
       if(!pointer&&((pad&&pad!==previous)||(stick&&!previousStick)||(royale()?.eye&&(padX||padY)&&device!=='pad')))using('pad')

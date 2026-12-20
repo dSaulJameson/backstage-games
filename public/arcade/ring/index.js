@@ -1,5 +1,6 @@
 import {draw as canvasRing} from './view.js'
 import {loadStands} from './venue.js'
+import {strideLength} from './footwork.js'
 
 let stage,loading
 export async function loadRing(lineup){
@@ -212,6 +213,7 @@ function update(s,p,input,dt){
       const victim=closest(s,p,q=>vulnerable(q)&&(q.x-p.x)*p.face>0)
       if(t>=.25&&victim&&distance(victim,p)<192){
         hit(s,p,victim,true,true)
+        p.impactTime=t
         enter(p,'brace')
       }else if(t>=.64){
         fall(p,p.face*174)
@@ -239,6 +241,7 @@ function update(s,p,input,dt){
         p.face=-q.face
         damage(p,q,p.finisher?24:14)
         p.throws++
+        p.recoverFrom=q.index
         fall(q,p.face*50)
         enter(p,'recover')
         mark(s,p,p.finisher?'FINISHER!':'SLAM!','hit',q)
@@ -327,6 +330,7 @@ function step(s,inputs,dt) {
   s.tick++
   s.effects=s.effects.filter(e=>(e.life+=dt)<.75)
   for(const p of s.players){
+    p.lastX=p.x;p.lastZ=p.z
     p.elapsed+=dt
     p.trail=Math.max(p.hp,(p.trail??p.hp)-dt*35)
     p.cool=Math.max(0,p.cool-dt)
@@ -340,6 +344,21 @@ function step(s,inputs,dt) {
     if(s.finished)break
   }
   separate(s)
+  // Phase follows actual travel after collisions. Replays and spectators see
+  // the same planted foot, even when the stick is held against a turnbuckle.
+  for(const p of s.players){
+    const running=p.action==='ropes'||p.action==='rush'
+    const dx=(p.x-p.lastX)*.0096,dz=(p.z-p.lastZ)*.014
+    const dist=running||free(p)&&(p.vx||p.vz)?length(dx,dz):0
+    const speed=dist/dt,weight=Math.min(1,dt*15)
+    p.drive+=(Math.min(1,speed/2.6)-p.drive)*weight
+    if(dist>.0001){
+      const mix=p.drive<.3?1:weight
+      p.travelX+=(dx/dist-p.travelX)*mix
+      p.travelZ+=(dz/dist-p.travelZ)*mix
+      p.stride+=dist/strideLength(p)
+    }
+  }
   if(!s.finished&&s.t>=duration-1e-8)finish(s)
 }
 
@@ -391,6 +410,7 @@ function create({participants,rng,roster}){
     const [x,z]=lineup[i]
     const styleSeed=[...f.id].reduce((a,b)=>a+b.charCodeAt(0),0)%2
     return {...p,index:i,x,z,vx:0,vz:0,face:x>0?-1:1,action:'ready',elapsed:0,other:null,
+      stride:0,drive:0,travelX:0,travelZ:0,
       cool:0,counter:0,hp:100,hype:0,damage:0,throws:0,styleSeed,name:f.name,
       signature:f.move?.name||'Showstopper',ai:{delay:rng()*.48}}
   })

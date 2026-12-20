@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {catalog} from '../public/arcade/catalog.js'
 import {CPU,Session,supports} from '../public/arcade/session.js'
 import {FinishReplay} from '../public/arcade/ring/replay.js'
+import {foot,strideLength} from '../public/arcade/ring/footwork.js'
 import {createArcade} from '../arcade.mjs'
 import {aimDirection} from '../public/arcade/minis/game.js'
 
@@ -279,6 +280,75 @@ test('A queued rope dive hits an opponent in its lane or leaves a pin window on 
     assert.equal((dodge?a:b).action,'down')
     assert.ok(run.state.effects.some(e=>e.word===(dodge?'MISSED!':'FLYING ELBOW!')))
   }
+})
+
+test('Ring footwork follows actual mat distance and stops against the ropes',()=>{
+  const run=make('wrestling',2)
+  run.intro=0
+  const p=run.state.players[0]
+  const start=p.x
+  const sole=()=>p.x*.0096+foot(p,0).offset
+  const planted=sole()
+  for(let i=0;i<10;i++){
+    run.advance([2,0])
+    assert.ok(foot(p,0).planted)
+    assert.ok(Math.abs(sole()-planted)<1e-8)
+  }
+  assert.ok(Math.abs(p.stride*strideLength(p)-(p.x-start)*.0096)<1e-8)
+  for(let i=0;i<70;i++)run.advance([1,0])
+  assert.equal(p.x,-445)
+  const stopped=p.stride
+  for(let i=0;i<25;i++)run.advance([1,0])
+  assert.equal(p.stride,stopped)
+  assert.ok(p.drive<.001)
+})
+
+test('The ring draws between confirmed ticks and recovers from a paused tab',()=>{
+  const run=make('wrestling',2),replay=new FinishReplay()
+  run.intro=0
+  function ticks(n){
+    for(let i=0;i<n;i++)replay.record(run.state,run.advance([2,0]))
+  }
+  ticks(10)
+  const position=()=>run.state.players[0].x
+  const serverX=position()
+  const view=replay.live(0)
+  assert.equal(view.replay,false)
+  assert.ok(Math.abs(view.players[0].x-(serverX-4.8*1.5))<1e-6)
+  let x=view.players[0].x
+  for(let i=1;i<=48;i++){
+    if(i%4===0)ticks(2)
+    const next=replay.live(i*1000/120)
+    assert.equal(next,view)
+    assert.ok(next.players[0].x>x&&next.players[0].x<=position())
+    assert.ok(next.players[0].x-x<3)
+    x=next.players[0].x
+  }
+  const end=position()
+  for(let i=0;i<10;i++)replay.live(410+i*20)
+  assert.equal(view.players[0].x,end)
+  ticks(20)
+  replay.live(7100)
+  assert.ok(Math.abs(view.players[0].x-(position()-7.2))<1e-6)
+  view.players[0].x=0
+  assert.equal(replay.at(replay.tape.length-1).players[0].x,position())
+})
+
+test('Slow-motion replay samples fractional ticks without double playing events',()=>{
+  const replay=new FinishReplay(),run=make('wrestling',2)
+  run.intro=0
+  run.state.players[0].action='dive'
+  for(let i=0;i<3;i++){
+    run.advance([0,0])
+    replay.record(run.state,[{tick:i}])
+  }
+  replay.start()
+  const heard=[]
+  const play=()=>replay.advance(1/60,events=>heard.push(events[0].tick),false).players[0].x
+  const x=play()
+  assert.ok(Math.abs(play()-x-.43*735/60)<1e-8)
+  play();play()
+  assert.deepEqual(heard,[0,1])
 })
 
 test('Wrestling replays wrap at six seconds, seek silently and never mutate the live match',()=>{

@@ -576,17 +576,9 @@ function finish(s){
 }
 
 export function stepDuel(s,inputs=[]){
-  // Both clients see the same close-up, even over the network. Preserve
-  // short taps but pause the match clock, AI, movement and all attack frames.
-  if(s.cinematic){
-    if(s.cinematic.age<32){
-      s.cinematic.age++
-      read(s,s.players[0],inputs[0]&127)
-      if(!s.cpu)read(s,s.players[1],inputs[1]&127)
-      return
-    }
-    s.cinematic=null
-  }
+  // The networked cue is a HUD timer. Attack frames, input, CPU and
+  // the round clock all keep running during the announcement.
+  if(s.cinematic&&++s.cinematic.age>32)s.cinematic=null
   s.age++
   if(s.events.length)s.events=s.events.filter(e=>++e.age<45)
   const [a,b]=s.players
@@ -641,7 +633,7 @@ export function stepDuel(s,inputs=[]){
   if(first&&second)a.breakable=b.breakable=false
   catchOpponent(s,a,b)
   catchOpponent(s,b,a)
-  // A hit on the first wind-up frame can interrupt the cast before the cut.
+  // A hit on the first wind-up frame can interrupt the cast before the callout.
   if(s.cinematic&&s.players[s.cinematic.seat].action!=='special')s.cinematic=null
   if(a.perfect)a.perfect--
   if(b.perfect)b.perfect--
